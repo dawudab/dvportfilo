@@ -1,16 +1,3 @@
-.stop {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  padding: 5rem clamp(1.5rem, 6vw, 7rem) 20rem;
-  pointer-events: none;
-}
-
-.left {
-  justify-content: flex-start;
-}
-
 .block {
   position: relative;
   max-width: 32rem;
@@ -45,7 +32,7 @@
   overflow: auto;
 }
 
-.detail h2 {
+.detail > :is(h2, h3) {
   margin-top: 1.25rem;
 }
 
@@ -66,11 +53,33 @@
   background: var(--mint);
 }
 
-/* Phones: the text sits low, over the darker water and dashboard; the landmark stays above it. */
-@media (max-width: 760px) {
-  .stop {
-    align-items: flex-end;
-    justify-content: flex-start;
-    padding: 5rem 1.25rem 8.5rem;
-  }
+.line {
+  margin: 0.5rem 0 0;
+  line-height: 1.55;
+  color: var(--glass-text-2);
+}
+
+/* The sun's passages share one place on the glass and replace each other. */
+:global(html[data-flight="on"]) .passages {
+  display: grid;
+  align-items: start;
+  margin-top: 1.1rem;
+}
+
+/* Every passage takes the same place, under the heading; the flight fades one into the next. */
+:global(html[data-flight="on"]) .passage {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+:global(html[data-flight="on"]:not([data-flight-ready])) .passage:not(:first-child) {
+  visibility: hidden;
+}
+
+.passage + .passage {
+  margin-top: 1.25rem;
+}
+
+:global(html[data-flight="on"]) .passage + .passage {
+  margin-top: 0;
 }

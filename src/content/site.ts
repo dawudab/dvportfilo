@@ -1,7 +1,6 @@
 /**
  * Site-wide copy: founder, contact, Vega.
- * Anything not yet supplied is a visible [NEEDS CONTENT: …] marker.
- * Never replace a marker with plausible-sounding copy.
+ * Never replace missing content with plausible-sounding copy.
  */
 
 export const site = {
@@ -19,8 +18,12 @@ export const founder = {
     headline: "I’m Derrick Parker Jr., founder of DV Labs.",
     body: "I build software, creative tools, and interactive experiences. Start with a real project, or fly through the work.",
   },
-  portrait: null as null | { src: string; alt: string },
-  bio: null as null | string[],
+  // Interim bio from the 3D brief (22 Dec 2026). Replace with Derrick's official bio when he sends it.
+  bio: [
+    "Derrick Parker Jr. is the founder of DV Labs, a software and automation studio in Atlanta. He builds software, creative tools and interactive experiences, from customer portals and storefronts to games and working demos you can try for yourself.",
+    "DV Labs calls its approach human-guided intelligence. Software helps draft, sort and check the work. People set the goal, review the important decisions and decide what goes live.",
+    "Derrick is also Lead Marketer, Research & Development at DevBrief, which turns code changes into updates anyone can follow.",
+  ],
 };
 
 export const contact = {

@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Manrope, Silkscreen } from "next/font/google";
+import { Archivo, Manrope } from "next/font/google";
 import { CockpitControls } from "@/ui/CockpitControls";
 import { FlightLayer } from "@/flight/FlightLayer";
 import { site } from "@/content/site";
-import { motionBootScript } from "@/scene/bus";
+import { bootScript } from "@/flight/motion";
 import "./globals.css";
 
 // next/font downloads these at build time and serves them from this site.
@@ -18,13 +18,6 @@ const archivo = Archivo({
   subsets: ["latin"],
   axes: ["wdth"],
   variable: "--font-display",
-  display: "swap",
-});
-
-const silkscreen = Silkscreen({
-  weight: ["400"],
-  subsets: ["latin"],
-  variable: "--font-pixel",
   display: "swap",
 });
 
@@ -47,16 +40,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b1020",
+  themeColor: "#020308",
   colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${archivo.variable} ${silkscreen.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${manrope.variable} ${archivo.variable}`} suppressHydrationWarning>
       <body>
-        {/* Sets data-motion before first paint: saved choice, else the system setting. */}
-        <script dangerouslySetInnerHTML={{ __html: motionBootScript }} />
+        {/* Before first paint: the motion setting, and whether the 3D flight can run. */}
+        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
         <a href="#main" className="skip-link">
           Skip to content
         </a>

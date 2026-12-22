@@ -1,5 +1,6 @@
-import { TitleScreen } from "@/ui/TitleScreen";
+import { HOME_KEY } from "@/content/journey";
+import { Journey } from "@/ui/Journey";
 
 export default function Home() {
-  return <TitleScreen />;
+  return <Journey current={HOME_KEY} />;
 }

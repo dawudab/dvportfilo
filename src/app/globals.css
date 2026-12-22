@@ -1,40 +1,11 @@
-/* DV Labs Flight Deck — base styles.
-   One pixel grid: --u is the size of one art pixel in CSS px. The canvas scene
-   uses the same whole-number scale, so CSS pixel borders and canvas art match. */
+/* DV Labs Flight Deck: base styles. The flight's own styles live with its components. */
 
 :root {
+  --space: #020308;
   --glass-text: #eef6f4;
   --glass-text-2: #c4d3d1;
-  --space: #0b1020;
-  --space-deep: #070b17;
-  --panel: #141e32;
-  --panel-2: #101829;
-  --border: #2d4059;
-  --border-dark: #0a0f1c;
-  --text: #f1f5ff;
-  --text-2: #b7c6d7;
   --mint: #9ce8dd;
-  --mint-dim: #3f7d7a;
-  --peach: #f6b78e;
-  --sun-core: #fff1e3;
-
-  --u: 2px;
-  --radius: 0;
-  --content: 72rem;
-  --gutter: clamp(1rem, 4vw, 2.5rem);
-  --nav-h: calc(var(--u) * 28);
-  --inst-h: calc(var(--u) * 24);
-  --header-h: calc(var(--nav-h) + var(--inst-h));
-
   color-scheme: dark;
-}
-
-@media (min-width: 1024px) {
-  :root {
-    --u: 3px;
-    --nav-h: calc(var(--u) * 20);
-    --inst-h: calc(var(--u) * 16);
-  }
 }
 
 * {
@@ -43,20 +14,9 @@
 
 html {
   background: var(--space);
-  color: var(--text);
+  color: var(--glass-text);
   font-family: var(--font-text), system-ui, sans-serif;
   -webkit-text-size-adjust: 100%;
-  scroll-padding-top: calc(var(--header-h) + 1rem);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
-
-html[data-motion="off"] {
-  scroll-behavior: auto;
 }
 
 body {
@@ -64,21 +24,21 @@ body {
   min-height: 100dvh;
   line-height: 1.6;
   overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
 }
 
 main {
-  flex: 1;
   position: relative;
   z-index: 2;
+}
+
+main:focus {
+  outline: none;
 }
 
 h1,
 h2,
 h3 {
   line-height: 1.15;
-  letter-spacing: -0.01em;
   margin: 0;
   text-wrap: balance;
 }
@@ -93,19 +53,9 @@ a {
   text-underline-offset: 0.2em;
 }
 
-a:hover {
-  color: var(--text);
-}
-
-img {
-  max-width: 100%;
-  height: auto;
-  display: block;
-}
-
 :focus-visible {
-  outline: var(--u) solid var(--mint);
-  outline-offset: var(--u);
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
 }
 
 .visually-hidden {
@@ -120,7 +70,6 @@ img {
   border: 0;
 }
 
-/* ---------- Skip link ---------- */
 .skip-link {
   position: absolute;
   left: 1rem;
@@ -136,186 +85,7 @@ img {
   top: 1rem;
 }
 
-/* ---------- Pixel primitives ---------- */
-
-/* Short instrument labels only. Never body copy. */
-.pixel-label {
-  font-family: var(--font-pixel), ui-monospace, monospace;
-  font-size: 0.75rem;
-  line-height: 1.4;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--mint);
-}
-
-.pixel-label--warm {
-  color: var(--peach);
-}
-
-/* A panel with stepped (pixel) corners and a bevel. */
-.panel {
-  --notch: var(--u);
-  position: relative;
-  background: var(--panel);
-  border: var(--u) solid var(--border);
-  box-shadow:
-    inset 0 var(--u) 0 0 #1d2a42,
-    inset 0 calc(var(--u) * -1) 0 0 var(--border-dark);
-  clip-path: polygon(
-    0 calc(var(--notch) * 2),
-    var(--notch) calc(var(--notch) * 2),
-    var(--notch) var(--notch),
-    calc(var(--notch) * 2) var(--notch),
-    calc(var(--notch) * 2) 0,
-    calc(100% - var(--notch) * 2) 0,
-    calc(100% - var(--notch) * 2) var(--notch),
-    calc(100% - var(--notch)) var(--notch),
-    calc(100% - var(--notch)) calc(var(--notch) * 2),
-    100% calc(var(--notch) * 2),
-    100% calc(100% - var(--notch) * 2),
-    calc(100% - var(--notch)) calc(100% - var(--notch) * 2),
-    calc(100% - var(--notch)) calc(100% - var(--notch)),
-    calc(100% - var(--notch) * 2) calc(100% - var(--notch)),
-    calc(100% - var(--notch) * 2) 100%,
-    calc(var(--notch) * 2) 100%,
-    calc(var(--notch) * 2) calc(100% - var(--notch)),
-    var(--notch) calc(100% - var(--notch)),
-    var(--notch) calc(100% - var(--notch) * 2),
-    0 calc(100% - var(--notch) * 2)
-  );
-  padding: clamp(1.25rem, 3vw, 2rem);
-}
-
-.panel--screen {
-  background: var(--panel-2);
-}
-
-/* ---------- Buttons ---------- */
-.btn {
-  --notch: var(--u);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6em;
-  min-height: 48px;
-  padding: 0.7rem 1.3rem;
-  font: inherit;
-  font-weight: 700;
-  font-size: 1rem;
-  line-height: 1.2;
-  text-decoration: none;
-  cursor: pointer;
-  border: var(--u) solid transparent;
-  clip-path: polygon(
-    0 var(--notch),
-    var(--notch) var(--notch),
-    var(--notch) 0,
-    calc(100% - var(--notch)) 0,
-    calc(100% - var(--notch)) var(--notch),
-    100% var(--notch),
-    100% calc(100% - var(--notch)),
-    calc(100% - var(--notch)) calc(100% - var(--notch)),
-    calc(100% - var(--notch)) 100%,
-    var(--notch) 100%,
-    var(--notch) calc(100% - var(--notch)),
-    0 calc(100% - var(--notch))
-  );
-  transition: background-color 120ms, color 120ms, box-shadow 120ms;
-}
-
-/* clip-path hides outlines, so focus is drawn inside the shape. */
-.btn:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 var(--u) var(--space), inset 0 0 0 calc(var(--u) * 2) var(--text);
-}
-
-.btn--primary {
-  background: var(--mint);
-  color: var(--space);
-  box-shadow: inset 0 calc(var(--u) * -2) 0 0 #5fb8ad;
-}
-
-.btn--primary:hover {
-  background: #c4f4ec;
-  color: var(--space);
-}
-
-.btn--secondary {
-  background: transparent;
-  color: var(--text);
-  border-color: var(--border);
-}
-
-.btn--secondary:hover {
-  border-color: var(--mint);
-  color: var(--mint);
-}
-
-.btn .arrow {
-  font-family: var(--font-pixel), monospace;
-}
-
-/* ---------- Layout helpers ---------- */
-.wrap {
-  width: 100%;
-  max-width: var(--content);
-  margin-inline: auto;
-  padding-inline: var(--gutter);
-}
-
-.page {
-  padding-top: calc(var(--header-h) + clamp(1.5rem, 5vw, 3.5rem));
-  padding-bottom: clamp(3rem, 8vw, 6rem);
-}
-
-.eyebrow {
-  margin-bottom: 0.75rem;
-}
-
-.lede {
-  color: var(--text-2);
-  font-size: clamp(1.05rem, 1.6vw, 1.2rem);
-  max-width: 40rem;
-}
-
-.stack > * + * {
-  margin-top: 1rem;
-}
-
-/* ---------- NEEDS CONTENT marker ---------- */
-.needs-content {
-  display: inline-block;
-  font-family: ui-monospace, monospace;
-  font-size: 0.875rem;
-  line-height: 1.4;
-  color: #1a1206;
-  background: #f6d28e;
-  padding: 0.35rem 0.6rem;
-  border: var(--u) dashed #8a5a1e;
-}
-
-/* ---------- Proof badge ---------- */
-.proof-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5em;
-  font-family: var(--font-pixel), monospace;
-  font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--space);
-  background: var(--peach);
-  padding: 0.3rem 0.6rem;
-}
-
-.proof-badge::before {
-  content: "";
-  width: var(--u);
-  height: var(--u);
-  background: var(--space);
-  box-shadow: var(--u) 0 0 var(--space), 0 var(--u) 0 var(--space), var(--u) var(--u) 0 var(--space);
-}
-
-main:focus {
-  outline: none;
+/* Parts that only make sense while the 3D flight runs. */
+html:not([data-flight="on"]) [data-flight-only] {
+  display: none !important;
 }

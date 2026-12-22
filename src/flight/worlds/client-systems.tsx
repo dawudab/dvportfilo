@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AdditiveBlending,
   BackSide,
@@ -21,9 +21,11 @@ import {
 } from "three";
 import type { Project } from "@/content/types";
 import { noiseGLSL } from "../shaders/noise";
-import { LandmarkScreen } from "./Landmark";
-import type { World } from "./types";
+import { useDispose } from "../dispose";
 import { seeded } from "../random";
+import { getShared, requestFly, subscribeShared } from "../state";
+import { LandmarkScreen, SignalBeam } from "./Landmark";
+import type { World } from "./types";
 
 /**
  * Client Systems: a lit coastal city at dusk. The sea lies to the left, the
@@ -121,6 +123,7 @@ function Sky() {
       ),
     [],
   );
+  useDispose(material);
   useFrame(() => group.current?.position.copy(camera.position));
   return (
     <group ref={group}>
@@ -155,6 +158,7 @@ function Sea() {
       ),
     [],
   );
+  useDispose(material);
   useFrame((state) => {
     material.uniforms.uTime.value = state.clock.elapsedTime;
   });
@@ -192,6 +196,7 @@ function Land() {
         }`),
     [],
   );
+  useDispose(material);
   return (
     <mesh material={material} rotation-x={-Math.PI / 2}>
       <shapeGeometry args={[shape, 1]} />
@@ -225,6 +230,7 @@ function Hills() {
         }`),
     [],
   );
+  useDispose(geometry, material);
   return <mesh geometry={geometry} material={material} position={[-6000, 0, 9500]} />;
 }
 
@@ -310,6 +316,7 @@ function City({ count }: { count: number }) {
     [],
   );
 
+  useDispose(geometry, material);
   useLayoutEffect(() => {
     if (!mesh.current) return;
     matrices.forEach((m, i) => mesh.current!.setMatrixAt(i, m));
@@ -367,15 +374,20 @@ function StreetLights({ count }: { count: number }) {
       }),
     [pixelRatio],
   );
+  useDispose(geometry, material);
   return <points geometry={geometry} material={material} frustumCulled={false} />;
 }
 
 /**
  * MPK Fitness Club: a monumental training hall under a vaulted roof, its
- * real site shown on a giant facade screen.
+ * real site shown on a giant facade screen. Hovering or focusing its link
+ * lights it and sends up a signal beam; selecting it flies there.
  */
 function TrainingHall({ project }: { project: Project }) {
   const facing = Math.atan2(SHIP_HOVER.x - HALL_POSITION.x, SHIP_HOVER.z - HALL_POSITION.z);
+  const [hovered, setHovered] = useState(false);
+  const highlighted = useSyncExternalStore(subscribeShared, () => getShared().highlight === project.slug, () => false);
+  const lit = hovered || highlighted;
   const ribs = useMemo(() => Array.from({ length: 12 }, (_, i) => -60 + i * (120 / 11)), []);
   return (
     <group position={HALL_POSITION} rotation-y={facing}>
@@ -408,8 +420,22 @@ function TrainingHall({ project }: { project: Project }) {
         </group>
       ))}
       {/* The facade screen and its frame. */}
-      <group position={[0, 36, 0.8]}>
-        <LandmarkScreen project={project} width={96} />
+      <group
+        position={[0, 36, 0.8]}
+        onClick={(e) => {
+          e.stopPropagation();
+          requestFly(project.slug);
+        }}
+        onPointerOver={() => {
+          setHovered(true);
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => {
+          setHovered(false);
+          document.body.style.cursor = "";
+        }}
+      >
+        <LandmarkScreen project={project} width={96} lit={lit} />
         <mesh position={[0, 0, -0.6]}>
           <boxGeometry args={[100, 64, 1]} />
           <meshStandardMaterial color="#0d0f12" roughness={0.5} metalness={0.6} />
@@ -425,19 +451,20 @@ function TrainingHall({ project }: { project: Project }) {
         <meshStandardMaterial color="#0e1013" roughness={0.3} metalness={0.4} />
       </mesh>
       <pointLight position={[0, 24, 30]} color="#ff6a52" intensity={3500} distance={200} decay={2} />
+      <SignalBeam position={[0, 102, -38]} lit={lit} />
     </group>
   );
 }
 
-function ClientSystemsSurface({ projects }: { projects: Project[] }) {
+function ClientSystemsSurface({ projects, detail }: { projects: Project[]; detail: number }) {
   return (
     <>
       <Sky />
       <Sea />
       <Land />
       <Hills />
-      <City count={1800} />
-      <StreetLights count={5000} />
+      <City count={Math.round(1800 * detail)} />
+      <StreetLights count={Math.round(5000 * detail)} />
       {projects[0] && <TrainingHall project={projects[0]} />}
       <hemisphereLight args={["#3d5a7a", "#0b0d10", 0.6]} />
       <directionalLight position={SUN.clone().multiplyScalar(1000)} intensity={1.4} color="#ffb98a" />
@@ -460,5 +487,19 @@ export const clientSystems: World = {
     },
   },
   Surface: ClientSystemsSurface,
+  sun: SUN,
   hoverViews: [{ position: [SHIP_HOVER.x, SHIP_HOVER.y, SHIP_HOVER.z], lookAt: [-40, 9, 190], lookAtTall: [-92, 2, 190] }],
+  // Down out of the clouds over the sea, then in along the shore to the hall.
+  entryPath: [
+    [700, 950, -2000],
+    [330, 420, -1000],
+    [95, 120, -340],
+  ],
+  // Up past the hall and out over the bay, back into the clouds.
+  exitPath: [
+    [40, 70, 140],
+    [160, 280, 560],
+    [300, 720, 1250],
+    [450, 1150, 1950],
+  ],
 };

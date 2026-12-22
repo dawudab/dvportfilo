@@ -1,8 +1,8 @@
 "use client";
 
 import { useGLTF } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
 import {
   CanvasTexture,
   Color,
@@ -10,11 +10,15 @@ import {
   type Mesh,
   MeshBasicMaterial,
   type MeshStandardMaterial,
+  type Group,
+  type PointLight,
   SRGBColorSpace,
 } from "three";
 import { palette } from "../palette";
 import { createCanopyGlass } from "./glass";
-import { createInstrumentCanvas, drawInstruments, type InstrumentReadout } from "./instruments";
+import { flight } from "../state";
+import { createInstrumentCanvas, drawInstruments } from "./instruments";
+import { computeReadout, type ReadoutInput } from "./readout";
 
 /**
  * "Spacefighter Cockpit (Wasp Interdictor)" by Comrade1280, CC-BY-4.0, built
@@ -28,7 +32,13 @@ const TALL_SCREEN_LIFT = 0.1;
 /** The pilot looks slightly down into the dashboard, so its screens stay in view. */
 const SEAT_PITCH = 0.05;
 
-export function Cockpit({ url, readout }: { url: string; readout: InstrumentReadout }) {
+/** How often the dashboard screens redraw, in seconds. */
+const REDRAW = 0.1;
+
+/** How the cockpit moves against the camera: it lags a turn slightly, and stretches in the black hole's pull. */
+export type CockpitMotion = { lag: { x: number; y: number; z: number }; stretch: number };
+
+export function Cockpit({ url, readout, motion }: { url: string; readout: () => Omit<ReadoutInput, "launch" | "power" | "f" | "velocity">; motion: CockpitMotion }) {
   const { scene } = useGLTF(url);
   const tall = useThree((s) => s.size.width / s.size.height < 0.8);
 
@@ -69,19 +79,40 @@ export function Cockpit({ url, readout }: { url: string; readout: InstrumentRead
     return { model, screenTexture, lamps };
   }, [scene]);
 
-  useEffect(() => {
-    const font = getComputedStyle(document.documentElement).getPropertyValue("--font-text").trim() || "sans-serif";
-    drawInstruments(screenTexture.image as HTMLCanvasElement, readout, font);
+  const group = useRef<Group>(null);
+  const sweep = useRef<PointLight>(null);
+  const lastDraw = useRef({ time: -1, key: "" });
+  const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue("--font-text").trim() || "sans-serif", []);
+
+  useFrame((state) => {
+    const time = state.clock.elapsedTime;
+    lamps.forEach((lamp) => (lamp.emissiveIntensity = 0.15 + flight.power * 0.85));
+    if (group.current) {
+      group.current.rotation.set(SEAT_PITCH + motion.lag.x, Math.PI + motion.lag.y, motion.lag.z);
+      group.current.scale.set(1 - motion.stretch * 0.15, 1 - motion.stretch * 0.1, 1 + motion.stretch * 1.4);
+    }
+    // At launch, a band of light sweeps across the dashboard as the systems come on.
+    if (sweep.current) {
+      const s = flight.launch >= 0 ? (flight.launch - 0.8) / 1.0 : -1;
+      sweep.current.visible = s > 0 && s < 1;
+      sweep.current.position.x = -0.8 + 1.6 * s;
+      sweep.current.intensity = Math.sin(Math.PI * Math.min(Math.max(s, 0), 1)) * 2.5;
+    }
+    if (time - lastDraw.current.time < REDRAW) return;
+    const r = computeReadout({ ...readout(), f: flight.f, velocity: flight.velocity, launch: flight.launch, power: flight.power });
+    const key = JSON.stringify(r);
+    if (key === lastDraw.current.key) return;
+    lastDraw.current = { time, key };
+    drawInstruments(screenTexture.image as HTMLCanvasElement, r, font);
     screenTexture.needsUpdate = true;
-    lamps.forEach((lamp) => (lamp.emissiveIntensity = 0.15 + readout.power * 0.85));
-  }, [readout, screenTexture, lamps]);
+  });
 
   return (
-    <group rotation={[SEAT_PITCH, Math.PI, 0]}>
-      <primitive
-        object={model}
-        position={[-PILOT_EYE[0], -PILOT_EYE[1] - (tall ? TALL_SCREEN_LIFT : 0), -PILOT_EYE[2]]}
-      />
-    </group>
+    <>
+      <group ref={group} rotation={[SEAT_PITCH, Math.PI, 0]}>
+        <primitive object={model} position={[-PILOT_EYE[0], -PILOT_EYE[1] - (tall ? TALL_SCREEN_LIFT : 0), -PILOT_EYE[2]]} />
+      </group>
+      <pointLight ref={sweep} position={[0, -0.42, -0.75]} color={palette.mint} distance={1.2} visible={false} />
+    </>
   );
 }

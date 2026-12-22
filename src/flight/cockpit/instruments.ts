@@ -1,18 +1,17 @@
 
 /** What the dashboard shows. Every value comes from the actual flight state. */
 export type InstrumentReadout = {
-  /** 0 = powered down, 1 = all systems on. */
-  power: number;
+  /** Each screen's power, left, center and right: they wake one after another at launch. */
+  power: [number, number, number];
+  status: string;
   destination: string;
   stopNumber: number;
   stopCount: number;
   speed: { value: string; unit: string; fraction: number };
   altitude: string | null;
   heading: number;
-  /** The system map: planets by angle around the sun, and the ship. */
-  planets: { label: string; angle: number; current: boolean }[];
-  shipAngle: number;
-  shipRadius: number;
+  /** The system seen from above, in -1..1: the sun, planets and black hole, and the ship. */
+  map: { points: { x: number; y: number; kind: "sun" | "planet" | "hole"; current: boolean }[]; ship: { x: number; y: number; angle: number } };
 };
 
 /**
@@ -39,9 +38,12 @@ export function drawInstruments(canvas: HTMLCanvasElement, r: InstrumentReadout,
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#020605";
   ctx.fillRect(0, 0, SIZE, SIZE);
-  const ink = (alpha: number) => `rgba(156, 232, 221, ${alpha * (0.25 + r.power * 0.75)})`;
+  let power = 0;
+  const ink = (alpha: number) => `rgba(156, 232, 221, ${alpha * (0.2 + power * 0.8)})`;
 
-  const screen = (area: readonly number[], draw: (w: number, h: number) => void) => {
+  const screen = (area: readonly number[], screenPower: number, draw: (w: number, h: number) => void) => {
+    power = screenPower;
+    if (power <= 0.02) return;
     const [x, y, w, h] = area.map((v) => v * SIZE);
     ctx.save();
     ctx.translate(x, y + h);
@@ -51,7 +53,7 @@ export function drawInstruments(canvas: HTMLCanvasElement, r: InstrumentReadout,
     ctx.clip();
     // A faint glow from the panel itself.
     const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
-    glow.addColorStop(0, `rgba(30, 70, 64, ${0.25 + r.power * 0.35})`);
+    glow.addColorStop(0, `rgba(30, 70, 64, ${power * 0.6})`);
     glow.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
@@ -67,7 +69,7 @@ export function drawInstruments(canvas: HTMLCanvasElement, r: InstrumentReadout,
   };
 
   // Left: speed and altitude.
-  screen(SCREENS.left, (w, h) => {
+  screen(SCREENS.left, r.power[0], (w, h) => {
     text("SPEED", 28, 56, 26, 0.7);
     text(r.speed.value, 28, 150, 84, 1, 700);
     text(r.speed.unit, 30, 190, 26, 0.7);
@@ -84,48 +86,48 @@ export function drawInstruments(canvas: HTMLCanvasElement, r: InstrumentReadout,
   });
 
   // Right: the system map and heading.
-  screen(SCREENS.right, (w, h) => {
+  screen(SCREENS.right, r.power[2], (w, h) => {
     text("SYSTEM", 28, 56, 26, 0.7);
     const cx = w / 2;
-    const cy = h * 0.48;
-    const max = w * 0.4;
-    ctx.strokeStyle = ink(0.25);
+    const cy = h * 0.5;
+    const scale = Math.min(w, h) * 0.36;
+    const at = (p: { x: number; y: number }) => [cx + p.x * scale, cy - p.y * scale] as const;
+    // The route, through every stop in order.
+    ctx.strokeStyle = ink(0.22);
     ctx.lineWidth = 2;
-    r.planets.forEach((_, i) => {
-      ctx.beginPath();
-      ctx.arc(cx, cy, max * ((i + 1) / (r.planets.length + 1)), 0, Math.PI * 2);
-      ctx.stroke();
-    });
-    ctx.fillStyle = `rgba(246, 183, 142, ${0.4 + r.power * 0.6})`;
     ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fill();
-    r.planets.forEach((p, i) => {
-      const rad = max * ((i + 1) / (r.planets.length + 1));
-      const x = cx + Math.cos(p.angle) * rad;
-      const y = cy + Math.sin(p.angle) * rad;
-      ctx.fillStyle = ink(p.current ? 1 : 0.6);
+    r.map.points.forEach((p, i) => (i ? ctx.lineTo(...at(p)) : ctx.moveTo(...at(p))));
+    ctx.stroke();
+    for (const p of r.map.points) {
+      const [x, y] = at(p);
+      ctx.fillStyle = p.kind === "sun" ? `rgba(246, 183, 142, ${0.3 + power * 0.7})` : ink(p.current ? 1 : 0.55);
       ctx.beginPath();
-      ctx.arc(x, y, p.current ? 11 : 8, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    // The ship.
-    const sx = cx + Math.cos(r.shipAngle) * max * r.shipRadius;
-    const sy = cy + Math.sin(r.shipAngle) * max * r.shipRadius;
+      ctx.arc(x, y, p.kind === "sun" ? 13 : p.current ? 10 : 7, 0, Math.PI * 2);
+      if (p.kind === "hole") {
+        ctx.strokeStyle = ink(0.8);
+        ctx.stroke();
+      } else ctx.fill();
+    }
+    // The ship, pointing where it is heading.
+    const [sx, sy] = at(r.map.ship);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(r.map.ship.angle);
     ctx.strokeStyle = ink(1);
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(sx, sy - 12);
-    ctx.lineTo(sx + 10, sy + 10);
-    ctx.lineTo(sx - 10, sy + 10);
+    ctx.moveTo(0, -14);
+    ctx.lineTo(10, 10);
+    ctx.lineTo(-10, 10);
     ctx.closePath();
     ctx.stroke();
+    ctx.restore();
     text(`HEADING ${String(Math.round(r.heading)).padStart(3, "0")}°`, 28, h - 36, 28, 0.85);
   });
 
   // Center: where the ship is going.
-  screen(SCREENS.center, (w, h) => {
-    text(r.power < 0.5 ? "STANDBY" : "DESTINATION", w / 2, 62, 26, 0.7, 600, "center");
+  screen(SCREENS.center, r.power[1], (w, h) => {
+    text(r.status, w / 2, 62, 26, 0.7, 600, "center");
     text(r.destination.toUpperCase(), w / 2, 140, 54, 1, 700, "center");
     text(`STOP ${r.stopNumber} OF ${r.stopCount}`, w / 2, h - 30, 26, 0.7, 600, "center");
   });

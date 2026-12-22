@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 /**
- * End-to-end checks for the Phase 1 slice. Runs against the static build.
+ * End-to-end checks for the flight and its text version. Runs against the static build.
  *   npm run build && npm test
  * Uses the installed Google Chrome, so no browser download is needed.
  */

@@ -2,9 +2,10 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
-import { AdditiveBlending, BackSide, Color, ShaderMaterial, Vector3 } from "three";
+import { AdditiveBlending, BackSide, Color, ShaderMaterial, type Vector3 } from "three";
+import { useDispose } from "../dispose";
+import { towardSun } from "../layout";
 import { noiseGLSL } from "../shaders/noise";
-import { SUN_DIRECTION } from "../palette";
 
 /** How a planet looks from space. Each world defines one. */
 export type PlanetLook = {
@@ -23,13 +24,15 @@ export type PlanetLook = {
 /**
  * A planet lit by the sun, with its own continents, seas, cloud cover,
  * night lights and a thin atmosphere that glows brightest at the lit rim.
+ * Selecting it flies there.
  */
-export function Planet({ radius, position, look }: { radius: number; position: [number, number, number]; look: PlanetLook }) {
+export function Planet({ radius, position, look, onSelect }: { radius: number; position: Vector3; look: PlanetLook; onSelect: () => void }) {
+  const sun = useMemo(() => towardSun(position), [position]);
   const surface = useMemo(
     () =>
       new ShaderMaterial({
         uniforms: {
-          uSun: { value: SUN_DIRECTION.clone() },
+          uSun: { value: sun },
           uTime: { value: 0 },
           uSeed: { value: look.seed },
           uLand: { value: look.land },
@@ -102,13 +105,13 @@ export function Planet({ radius, position, look }: { radius: number; position: [
             gl_FragColor = vec4(color, 1.0);
           }`,
       }),
-    [look],
+    [look, sun],
   );
 
   const atmosphere = useMemo(
     () =>
       new ShaderMaterial({
-        uniforms: { uSun: { value: SUN_DIRECTION.clone() }, uColor: { value: new Color(look.atmosphere) }, uCenter: { value: new Vector3(...position) } },
+        uniforms: { uSun: { value: sun }, uColor: { value: new Color(look.atmosphere) }, uCenter: { value: position } },
         vertexShader: /* glsl */ `
           varying vec3 vNormalW;
           varying vec3 vPosW;
@@ -137,8 +140,9 @@ export function Planet({ radius, position, look }: { radius: number; position: [
         depthWrite: false,
         blending: AdditiveBlending,
       }),
-    [look, position],
+    [look, position, sun],
   );
+  useDispose(surface, atmosphere);
 
   useFrame((state) => {
     surface.uniforms.uTime.value = state.clock.elapsedTime;
@@ -146,7 +150,15 @@ export function Planet({ radius, position, look }: { radius: number; position: [
 
   return (
     <group position={position}>
-      <mesh material={surface}>
+      <mesh
+        material={surface}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect();
+        }}
+        onPointerOver={() => (document.body.style.cursor = "pointer")}
+        onPointerOut={() => (document.body.style.cursor = "")}
+      >
         <sphereGeometry args={[radius, 160, 120]} />
       </mesh>
       <mesh material={atmosphere}>

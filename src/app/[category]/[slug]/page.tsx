@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { journey, stopTitle } from "@/content/journey";
 import { getProject, projects } from "@/content/projects";
-import { ProjectText } from "@/ui/StopText";
+import { Journey } from "@/ui/Journey";
 
 export const dynamicParams = false;
 
@@ -14,18 +15,18 @@ type Props = { params: Promise<{ category: string; slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category, slug } = await params;
   const p = getProject(category, slug);
-  if (!p) return {};
+  const stop = journey().find((s) => s.project === slug && s.category === category);
+  if (!p || !stop) return {};
   return {
-    title: `${p.title} · ${p.proofType}`,
-    description: `${p.whatBuilt}`,
-    alternates: { canonical: `/${p.category}/${p.slug}/` },
+    title: stopTitle(stop),
+    description: p.whatBuilt,
+    alternates: { canonical: stop.href },
     openGraph: { type: "article" },
   };
 }
 
 export default async function ProjectPage({ params }: Props) {
   const { category, slug } = await params;
-  const p = getProject(category, slug);
-  if (!p) notFound();
-  return <ProjectText project={p} />;
+  if (!getProject(category, slug)) notFound();
+  return <Journey current={slug} />;
 }

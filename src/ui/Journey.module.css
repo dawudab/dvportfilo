@@ -1,0 +1,121 @@
+/*
+ * Text version (no 3D or no JavaScript): the page's own stop, in plain flow.
+ */
+.stop {
+  padding: 0 clamp(1.25rem, 5vw, 4rem);
+}
+
+.stop:not([data-current]) {
+  display: none;
+}
+
+.glass {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: clamp(3rem, 10vh, 6rem) 0 2rem;
+}
+
+.cue,
+.fade {
+  display: none;
+}
+
+/*
+ * The flight: each section is its stretch of scroll; its text sits on the
+ * glass, faded in and out by the flight controller.
+ */
+:global(html[data-flight="on"]) .stop {
+  display: block;
+  height: calc(var(--span) * 100lvh);
+  padding: 0;
+}
+
+:global(html[data-flight="on"]) .glass {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  max-width: none;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  padding: 5rem clamp(1.5rem, 6vw, 7rem) 9rem;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Before the controller takes over, show the page's own stop. */
+:global(html[data-flight="on"]:not([data-flight-ready])) .stop[data-current] .glass {
+  opacity: 1;
+  visibility: visible;
+}
+
+:global(html[data-flight="on"]) .home {
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: clamp(5rem, 16vh, 11rem);
+}
+
+/* Phones: text low, over the darker water and dashboard; the view stays above it. */
+@media (max-width: 760px) {
+  :global(html[data-flight="on"]) .glass:not(.home) {
+    align-items: flex-end;
+    /* Clear of the two rows of cockpit controls. */
+    padding: 5rem 1.25rem 9.5rem;
+  }
+}
+
+:global(html[data-flight="on"]) .fade {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+:global(html[data-flight="on"]) .cue {
+  display: flex;
+  position: fixed;
+  left: 50%;
+  bottom: 6.5rem;
+  z-index: 3;
+  transform: translateX(-50%);
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-display);
+  font-stretch: 112%;
+  font-size: 0.7rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--glass-text-2);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.9);
+  opacity: 0;
+  transition: opacity 600ms ease;
+  pointer-events: none;
+}
+
+:global(html[data-flight="on"]) .cue[data-show] {
+  opacity: 1;
+}
+
+.chevron {
+  width: 10px;
+  height: 10px;
+  border-right: 1.5px solid var(--mint);
+  border-bottom: 1.5px solid var(--mint);
+  transform: rotate(45deg);
+  animation: nudge 1.6s ease-in-out infinite;
+}
+
+@keyframes nudge {
+  50% {
+    transform: translateY(5px) rotate(45deg);
+  }
+}
+
+:global(html[data-motion="off"]) .chevron {
+  animation: none;
+}

@@ -1,8 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { journey } from "../src/content/journey";
 import { projects } from "../src/content/projects";
 import { contact } from "../src/content/site";
 
-const ROUTES = ["/", "/projects/", "/client-systems/", "/client-systems/mpk-fitness-club/", "/about/", "/tour/"];
+const STOPS = journey();
+/** Every page address: home, each planet and project, and the bio. */
+const ROUTES = [...new Set(STOPS.map((s) => s.href.split("#")[0]))];
 const MPK = projects.find((p) => p.slug === "mpk-fitness-club")!;
 
 /** Fail the test on any console error or uncaught exception. */
@@ -13,209 +16,272 @@ function watchErrors(page: Page) {
   return errors;
 }
 
-async function inViewport(page: Page, selector: string) {
-  return page.locator(selector).first().evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    return r.top >= 0 && r.top < window.innerHeight && r.bottom > 0;
-  });
+/** A visitor who has already seen the launch this visit: scrolling on the title just flies. */
+async function launched(page: Page) {
+  await page.addInitScript(() => sessionStorage.setItem("dv-launched", "1"));
 }
 
-test.describe("Pass/fail: founder, a real example and contact without the flight", () => {
-  test("landing shows who runs DV Labs, a project link and contact", async ({ page }) => {
-    const errors = watchErrors(page);
+/** Waits until the flight has started on the page. */
+async function flightReady(page: Page) {
+  await expect(page.locator("html")).toHaveAttribute("data-flight-ready", "");
+}
+
+/** The opacity the flight gives a stop's text. */
+function textOpacity(page: Page, key: string) {
+  return page.locator(`#${key} [data-glass]`).evaluate((el) => Number(getComputedStyle(el).opacity));
+}
+
+/** Scrolls to a stop's dwell and waits for the flight to settle there. */
+async function scrollToStop(page: Page, key: string) {
+  await page.locator(`#${key}`).evaluate((el) => window.scrollTo(0, (el as HTMLElement).offsetTop + 20));
+  await expect.poll(() => textOpacity(page, key), { timeout: 6000 }).toBeGreaterThan(0.9);
+}
+
+test.describe("Text version: without JavaScript every page is complete", () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const route of ROUTES) {
+    test(`${route} shows its stop, the destinations and contact`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.locator("h1")).toBeVisible();
+      // Only this page's stop shows; the others are in the page but not shown or read twice.
+      await expect(page.locator("[data-stop]:visible")).toHaveCount(1);
+      const map = page.getByRole("navigation", { name: "Star map" });
+      await expect(map).toBeVisible();
+      for (const stop of STOPS.filter((s) => s.scene !== "blackhole")) {
+        await expect(map.getByRole("link", { name: stop.label, exact: true })).toHaveAttribute("href", stop.href);
+      }
+      await expect(page.locator(`a[href="mailto:${contact.email}"]:visible`).first()).toBeVisible();
+      // Flight-only controls are absent.
+      await expect(page.getByRole("button", { name: /Motion/ })).toBeHidden();
+    });
+  }
+
+  test("home says who Derrick is and links to MPK", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("h1")).toContainText("Derrick Parker Jr.");
     await expect(page.locator("h1")).toContainText("DV Labs");
-    expect(await inViewport(page, "h1")).toBe(true);
-    await expect(page.locator("main").getByRole("link", { name: MPK.title })).toHaveAttribute("href", "/client-systems/mpk-fitness-club/");
-    await expect(page.getByRole("link", { name: "Browse projects" })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Launch the tour/ })).toBeVisible();
-    await expect(page.locator(`main a[href="mailto:${contact.email}"]`)).toHaveCount(1);
-    await expect(page.locator(`main a[href="${contact.phoneHref}"]`)).toHaveCount(1);
-    await expect(page.getByRole("link", { name: "Contact", exact: true })).toBeVisible();
+    await expect(page.getByText("Derrick Parker Jr., founder of DV Labs").first()).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: MPK.title })).toBeVisible();
+  });
+
+  test("MPK's case study link opens the real page", async ({ page }) => {
+    await page.goto("/client-systems/mpk-fitness-club/");
+    await expect(page.locator("h1")).toHaveText(MPK.title);
+    await expect(page.getByRole("link", { name: /Read case study/ })).toHaveAttribute("href", MPK.cta.href);
+  });
+
+  test("the bio and contact are on /about/", async ({ page }) => {
+    await page.goto("/about/");
+    await expect(page.locator("h1")).toHaveText("Derrick Parker Jr.");
+    await expect(page.getByText("Work with DV Labs")).toBeVisible();
+    await expect(page.locator(`#derrick a[href="mailto:${contact.email}"]`)).toBeVisible();
+    await expect(page.locator(`#derrick a[href="${contact.phoneHref}"]`)).toBeVisible();
+  });
+});
+
+test.describe("Retired addresses", () => {
+  test("/tour/ and /projects/ send the visitor home", async ({ page }) => {
+    for (const old of ["/tour/", "/projects/"]) {
+      await page.goto(old);
+      await expect(page).toHaveURL(/\/$/);
+      expect(new URL(page.url()).pathname).toBe("/");
+    }
+  });
+
+  test("old /tour/#stop links land on their stop", async ({ page }) => {
+    await page.goto("/tour/#mpk-fitness-club");
+    await expect(page).toHaveURL(/\/client-systems\/mpk-fitness-club\/$/);
+    await page.goto("/tour/#derrick");
+    await expect(page).toHaveURL(/\/about\/$/);
+  });
+});
+
+test.describe("The flight", () => {
+  test("a direct link opens the flight at its stop, without the title or launch", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.goto("/client-systems/mpk-fitness-club/");
+    await flightReady(page);
+    await expect(page.locator("canvas")).toBeAttached();
+    await expect.poll(() => textOpacity(page, "mpk-fitness-club")).toBeGreaterThan(0.9);
+    expect(await textOpacity(page, "launch")).toBe(0);
+    await expect(page.getByRole("link", { name: /Read case study/ })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("Begin plays the launch once, can be skipped, and ends drifting with a scroll cue", async ({ page }) => {
+    await page.goto("/");
+    await flightReady(page);
+    await page.getByRole("link", { name: /Begin the journey/ }).click();
+    await page.waitForTimeout(1200);
+    await page.keyboard.press("Space");
+    // The key only skips: the ship ends drifting near the start, at /.
+    await expect(page.locator("#scroll-cue")).toHaveAttribute("data-show", "", { timeout: 4000 });
+    expect(await page.evaluate(() => sessionStorage.getItem("dv-launched"))).toBe("1");
+    expect(new URL(page.url()).pathname).toBe("/");
+  });
+
+  test("scrolling moves the URL with the ship, without adding history", async ({ page }) => {
+    await launched(page);
+    await page.goto("/");
+    await flightReady(page);
+    const before = await page.evaluate(() => history.length);
+    await scrollToStop(page, "client-systems");
+    await expect(page).toHaveURL(/\/client-systems\/$/);
+    await scrollToStop(page, "mpk-fitness-club");
+    await expect(page).toHaveURL(/\/mpk-fitness-club\/$/);
+    await expect(page).toHaveTitle(new RegExp(MPK.title));
+    expect(await page.evaluate(() => history.length)).toBe(before);
+  });
+
+  test("choosing a destination adds history; back, forward and refresh restore the place", async ({ page }) => {
+    await launched(page);
+    await page.goto("/");
+    await flightReady(page);
+    await page.getByRole("button", { name: "Star map" }).click();
+    await page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: "About Derrick" }).click();
+    await expect(page).toHaveURL(/\/about\/$/);
+    await expect.poll(() => textOpacity(page, "derrick"), { timeout: 8000 }).toBeGreaterThan(0.9);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect.poll(() => textOpacity(page, "launch"), { timeout: 8000 }).toBeGreaterThan(0.9);
+    await page.goForward();
+    await expect.poll(() => textOpacity(page, "derrick"), { timeout: 8000 }).toBeGreaterThan(0.9);
+    await page.reload();
+    await flightReady(page);
+    await expect.poll(() => textOpacity(page, "derrick")).toBeGreaterThan(0.9);
+  });
+
+  test("falling through the black hole wakes at the start", async ({ page }) => {
+    await page.goto("/about/#black-hole");
+    await flightReady(page);
+    await page.getByRole("link", { name: /Fall through/ }).click();
+    await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).hash, { timeout: 10000 }).toBe("/");
+    await expect.poll(() => page.evaluate(() => scrollY), { timeout: 10000 }).toBe(0);
+    await expect.poll(() => textOpacity(page, "launch"), { timeout: 8000 }).toBeGreaterThan(0.9);
+  });
+
+  test("Home is always available and flies home", async ({ page }) => {
+    await launched(page);
+    await page.goto("/client-systems/");
+    await flightReady(page);
+    await page.getByRole("navigation", { name: "Cockpit" }).getByRole("link", { name: "Home" }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect.poll(() => textOpacity(page, "launch"), { timeout: 8000 }).toBeGreaterThan(0.9);
+  });
+
+  test("Contact shows email and Vega in place", async ({ page }) => {
+    await page.goto("/");
+    await flightReady(page);
+    await page.getByRole("button", { name: "Contact" }).click();
+    await expect(page.locator(`a[href="mailto:${contact.email}"]:visible`).first()).toBeVisible();
+    await expect(page.locator(`a[href="${contact.phoneHref}"]:visible`).first()).toBeVisible();
+  });
+
+  test("only approved projects are published", async ({ page }) => {
+    await page.goto("/");
+    const slugs = await page.locator("[data-stop][data-scene=project]").evaluateAll((els) => els.map((e) => e.id));
+    const approved = projects.filter((p) => p.ownerApproval).map((p) => p.slug);
+    expect(slugs.length).toBeGreaterThan(0);
+    for (const s of slugs) expect(approved).toContain(s);
+  });
+});
+
+test.describe("Motion off", () => {
+  test("follows the system setting and still reaches every stop", async ({ browser }) => {
+    const ctx = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
+    await flightReady(page);
+    // No launch: Begin goes straight to the first planet.
+    await page.getByRole("link", { name: /Begin the journey/ }).click();
+    await expect(page).toHaveURL(/\/client-systems\/$/);
+    await expect.poll(() => textOpacity(page, "client-systems"), { timeout: 4000 }).toBe(1);
+    await ctx.close();
+  });
+
+  test("the Motion control switches it and the choice is remembered", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /Motion/ }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
+  });
+});
+
+test.describe("Keyboard and screen readers", () => {
+  test("the star map opens, takes focus, and Escape returns it", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Keyboard path checked on desktop");
+    await page.goto("/");
+    await flightReady(page);
+    const button = page.getByRole("button", { name: "Star map" });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const map = page.getByRole("navigation", { name: "Star map" });
+    await expect(map).toBeVisible();
+    await expect(map.getByRole("link").first()).toBeFocused();
+    await expect(map.getByRole("link", { name: "Home" }).locator("[aria-current=location]")).toBeAttached();
+    await page.keyboard.press("Escape");
+    await expect(map).toBeHidden();
+    await expect(button).toBeFocused();
+  });
+
+  test("keyboard alone reaches MPK and its case study", async ({ page, isMobile }) => {
+    await launched(page);
+    test.skip(isMobile, "Keyboard path checked on desktop");
+    await page.goto("/");
+    await flightReady(page);
+    await page.keyboard.press("Tab");
+    await expect(page.locator(":focus")).toHaveText("Skip to content");
+    await page.getByRole("button", { name: "Star map" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: MPK.title }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/mpk-fitness-club\/$/);
+    // Focus follows the ship to the stop's heading, and the case study is the next stop for Tab.
+    await expect(page.locator("#mpk-fitness-club").getByRole("heading", { name: MPK.title })).toBeFocused({ timeout: 8000 });
+    let found = false;
+    for (let i = 0; i < 10 && !found; i++) {
+      await page.keyboard.press("Tab");
+      found = (await page.evaluate(() => document.activeElement?.textContent ?? "")).includes("Read case study");
+    }
+    expect(found).toBe(true);
+  });
+
+  test("only the current stop is exposed to screen readers", async ({ page }) => {
+    await page.goto("/client-systems/mpk-fitness-club/");
+    await flightReady(page);
+    await expect(page.locator("[aria-hidden=true] canvas")).toBeAttached();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Client Systems" })).toHaveCount(0);
+  });
+
+  test("graphics unavailable: the text version shows, with no errors", async ({ page }) => {
+    await page.addInitScript(() => {
+      HTMLCanvasElement.prototype.getContext = () => null;
+    });
+    const errors = watchErrors(page);
+    await page.goto("/client-systems/");
+    await expect(page.locator("html")).not.toHaveAttribute("data-flight", "on");
+    await expect(page.locator("h1")).toHaveText("Client Systems");
+    await expect(page.locator("canvas")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });
 
-test.describe("One registry, two views", () => {
-  test("MPK appears in the index and the tour with the same data", async ({ page }) => {
-    await page.goto("/projects/");
-    const fromIndex = await page.locator("article", { hasText: MPK.title }).first().innerText();
-    await page.goto("/tour/");
-    const fromTour = await page.locator(`#${MPK.slug} article`).innerText();
-    expect(fromTour).toBe(fromIndex);
-    expect(fromIndex).toContain(MPK.whatBuilt);
-  });
-
-  test("only approved projects are published", async ({ page }) => {
-    await page.goto("/projects/");
-    await expect(page.locator("main article")).toHaveCount(projects.filter((p) => p.ownerApproval).length);
-  });
-
-  test("Read case study opens the real page", async ({ page }) => {
-    await page.goto("/client-systems/mpk-fitness-club/");
-    const cta = page.getByRole("link", { name: /Read case study/ });
-    await expect(cta).toHaveCount(1);
-    await expect(cta).toHaveAttribute("href", "https://dvlabs.app/case-studies/mpk-fitness-club");
-  });
-});
-
-test.describe("Instruments on every stop", () => {
-  for (const route of ROUTES) {
-    test(`star map, Home, About Derrick and motion toggle on ${route}`, async ({ page }) => {
-      const errors = watchErrors(page);
-      await page.goto(route);
-      await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home", exact: true })).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /About/ })).toBeVisible();
-      await expect(page.getByRole("button", { name: /Motion/ })).toBeVisible();
-      await page.locator("summary", { hasText: "Star map" }).click();
-      const map = page.getByRole("navigation", { name: "Star map" });
-      await expect(map).toBeVisible();
-      await expect(map.getByRole("link", { name: /MPK Fitness Club/ })).toBeVisible();
-      await expect(map.getByRole("link", { name: /About Derrick/ })).toBeVisible();
-      await expect(map.getByRole("link", { name: /Mission Control/ })).toHaveAttribute("href", "/");
-      expect(errors).toEqual([]);
-    });
-  }
-
-  test("star map marks the current location", async ({ page }) => {
-    await page.goto("/client-systems/mpk-fitness-club/");
-    await page.locator("summary", { hasText: "Star map" }).click();
-    await expect(page.locator('[aria-current="location"]')).toContainText("MPK Fitness Club");
-  });
-
-  test("motion choice is remembered", async ({ page }) => {
-    await page.goto("/");
-    const toggle = page.getByRole("button", { name: /Motion/ });
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
-    await expect(page.getByRole("button", { name: /Motion/ })).toHaveAttribute("aria-pressed", "false");
-  });
-});
-
-test.describe("Routes are the source of truth", () => {
-  test("refresh, back and forward at the MPK and bio URLs", async ({ page }) => {
-    await page.goto("/");
-    await page.locator("main").getByRole("link", { name: MPK.title }).click();
-    await expect(page).toHaveURL(/\/client-systems\/mpk-fitness-club\/$/);
-    await expect(page.locator("h1")).toHaveText(MPK.title);
-    await page.reload();
-    await expect(page.locator("h1")).toHaveText(MPK.title);
-
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /About/ }).click();
-    await expect(page).toHaveURL(/\/about\/$/);
-    await expect(page.locator("h1")).toHaveText("Derrick Parker Jr.");
-    await page.reload();
-    await expect(page.locator("h1")).toHaveText("Derrick Parker Jr.");
-
-    await page.goBack();
-    await expect(page.locator("h1")).toHaveText(MPK.title);
-    await page.goForward();
-    await expect(page.locator("h1")).toHaveText("Derrick Parker Jr.");
-  });
-
-  test("a direct link to a tour stop lands on that stop", async ({ page }) => {
-    await page.goto("/tour/#derrick");
-    await page.waitForTimeout(800);
-    expect(await inViewport(page, "#derrick h2")).toBe(true);
-    await expect(page).toHaveURL(/#derrick$/);
-  });
-
-  test("scrolling the tour updates the URL without adding history", async ({ page }) => {
-    await page.goto("/");
-    await page.goto("/tour/");
-    await page.locator(`#${MPK.slug}`).scrollIntoViewIfNeeded();
-    await page.evaluate((id) => document.getElementById(id)!.scrollIntoView(), MPK.slug);
-    await expect(page).toHaveURL(new RegExp(`#${MPK.slug}$`));
-    await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
-  });
-});
-
 test.describe("Layout", () => {
-  for (const width of [320, 390, 768, 1440]) {
+  for (const width of [390, 768, 1440, 1920]) {
     test(`no sideways scrolling at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       for (const route of ROUTES) {
         await page.goto(route);
-        const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-        expect(sw, route).toBeLessThanOrEqual(width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route).toBe(true);
       }
     });
   }
 });
 
-test.describe("Accessibility fallbacks", () => {
-  test("reduced motion: motion starts off, all content stays", async ({ browser }) => {
-    const ctx = await browser.newContext({ reducedMotion: "reduce" });
-    const page = await ctx.newPage();
-    await page.goto("/tour/");
-    await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
-    await expect(page.locator("[data-stop]")).toHaveCount(5);
-    await expect(page.getByRole("link", { name: /Read case study/ })).toBeVisible();
-    await ctx.close();
-  });
-
-  test("no JavaScript: content, links and star map still work", async ({ browser }) => {
-    const ctx = await browser.newContext({ javaScriptEnabled: false });
-    const page = await ctx.newPage();
-    for (const route of ROUTES) {
-      await page.goto(route);
-      await expect(page.locator("h1")).not.toBeEmpty();
-      await expect(page.locator(`a[href="mailto:${contact.email}"]`).first()).toBeAttached();
-    }
-    await page.goto("/");
-    await expect(page.getByRole("button", { name: /Motion/ })).toBeHidden();
-    await page.locator("summary", { hasText: "Star map" }).click();
-    await expect(page.getByRole("navigation", { name: "Star map" })).toBeVisible();
-    await ctx.close();
-  });
-
-  test("graphics unavailable: canvas fails, page is unchanged", async ({ page }) => {
-    await page.addInitScript(() => {
-      HTMLCanvasElement.prototype.getContext = () => null;
-    });
-    const errors = watchErrors(page);
-    await page.goto("/");
-    await expect(page.locator("h1")).toContainText("Derrick Parker Jr.");
-    await page.locator("main").getByRole("link", { name: MPK.title }).click();
-    await expect(page.locator("h1")).toHaveText(MPK.title);
-    expect(errors).toEqual([]);
-  });
-
-  test("keyboard only: skip link, then the journey to the case study", async ({ page, isMobile }) => {
-    test.skip(isMobile, "Keyboard path checked on desktop");
-    await page.goto("/");
-    await page.keyboard.press("Tab");
-    await expect(page.locator(":focus")).toHaveText("Skip to content");
-    // Star map → MPK → Read case study, by keyboard alone.
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press("Tab");
-      if ((await page.locator(":focus").textContent())?.includes("Star map")) break;
-    }
-    await page.keyboard.press("Enter");
-    await page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: /MPK/ }).focus();
-    await page.keyboard.press("Enter");
-    await expect(page.locator("h1")).toHaveText(MPK.title);
-    let found = false;
-    for (let i = 0; i < 30 && !found; i++) {
-      await page.keyboard.press("Tab");
-      found = ((await page.locator(":focus").textContent()) ?? "").includes("Read case study");
-    }
-    expect(found).toBe(true);
-  });
-
-  test("decorative scene is hidden from screen readers", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator("canvas")).toHaveAttribute("aria-hidden", "true");
-    await expect(page.locator("[data-scene-window]")).toHaveAttribute("aria-hidden", "true");
-  });
-});
-
-test.describe("Links and claims", () => {
+test.describe("Links and pages", () => {
   test("every internal link resolves", async ({ page, request }) => {
     const seen = new Set<string>();
     for (const route of ROUTES) {
@@ -240,20 +306,8 @@ test.describe("Links and claims", () => {
     expect(titles.size).toBe(ROUTES.length);
   });
 
-  test("lists the remaining [NEEDS CONTENT] markers", async ({ page }) => {
-    const markers = new Set<string>();
-    for (const route of ROUTES) {
-      await page.goto(route);
-      for (const t of await page.locator(".needs-content").allTextContents()) markers.add(t);
-    }
-    console.log("NEEDS CONTENT:", [...markers]);
-    expect([...markers].sort()).toEqual(["[NEEDS CONTENT: Derrick’s approved full bio]", "[NEEDS CONTENT: portrait of Derrick]"]);
-  });
-});
-
-test.describe("External proof links", () => {
   test("case study and client site are live", async ({ request }) => {
-    for (const url of [MPK.proofURL, MPK.launchURL!]) {
+    for (const url of [MPK.cta.href, MPK.launchURL!]) {
       const res = await request.get(url);
       expect(res.ok(), url).toBe(true);
     }

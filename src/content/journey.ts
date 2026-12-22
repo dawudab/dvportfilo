@@ -1,23 +1,21 @@
 /**
  * The journey: the ordered stops of the flight. Built from the registry, so the
- * tour, star map, progress gauge and scene never keep their own lists.
+ * scroll length, star map, URLs, page titles and text version never keep their
+ * own lists.
  */
-import { activeCategories, categoryPath, projectPath, projectsIn } from "./projects";
+import { activeCategories, categoryPath, getCategory, getProject, projectPath, projectsIn } from "./projects";
+import { founder } from "./site";
 import type { CategoryId } from "./types";
 
 export type StopScene = "home" | "planet" | "project" | "sun" | "blackhole";
 
 export interface Stop {
-  /** Unique key; also the anchor id on /tour/. */
+  /** Unique key; also the anchor old /tour/#key links point at. */
   key: string;
   label: string;
-  /** Short label for the progress gauge. */
-  short: string;
-  /** Canonical page for this stop. */
+  /** The URL that opens the flight at this stop. */
   href: string;
   scene: StopScene;
-  /** Depth in the star map (0 = top level). */
-  depth: 0 | 1;
   /** The planet this stop belongs to, for planet and project stops. */
   category?: CategoryId;
   /** The project slug, for project stops. */
@@ -29,29 +27,41 @@ export const SUN_KEY = "derrick";
 export const BLACK_HOLE_KEY = "black-hole";
 
 export function journey(): Stop[] {
-  const stops: Stop[] = [
-    { key: HOME_KEY, label: "Mission Control", short: "Home", href: "/", scene: "home", depth: 0 },
-  ];
+  const stops: Stop[] = [{ key: HOME_KEY, label: "Home", href: "/", scene: "home" }];
   for (const c of activeCategories()) {
-    stops.push({ key: c.id, label: c.name, short: c.name, href: categoryPath(c.id), scene: "planet", depth: 0, category: c.id });
+    stops.push({ key: c.id, label: c.name, href: categoryPath(c.id), scene: "planet", category: c.id });
     for (const p of projectsIn(c.id)) {
-      stops.push({ key: p.slug, label: p.title, short: p.title, href: projectPath(p), scene: "project", depth: 1, category: c.id, project: p.slug });
+      stops.push({ key: p.slug, label: p.title, href: projectPath(p), scene: "project", category: c.id, project: p.slug });
     }
   }
-  stops.push({ key: SUN_KEY, label: "The sun · About Derrick", short: "Derrick", href: "/about/", scene: "sun", depth: 0 });
-  stops.push({
-    key: BLACK_HOLE_KEY,
-    label: "Black hole · Return home",
-    short: "Return",
-    href: "/tour/#black-hole",
-    scene: "blackhole",
-    depth: 0,
-  });
+  stops.push({ key: SUN_KEY, label: "About Derrick", href: "/about/", scene: "sun" });
+  // The black hole has no page of its own: it is the far end of the sun's.
+  stops.push({ key: BLACK_HOLE_KEY, label: "Black hole", href: `/about/#${BLACK_HOLE_KEY}`, scene: "blackhole" });
   return stops;
 }
 
-/** Which stop a pathname represents, or null for off-route pages (e.g. the index). */
-export function stopForPath(pathname: string, stops: Stop[]): Stop | null {
-  const p = pathname.endsWith("/") ? pathname : `${pathname}/`;
-  return stops.find((s) => s.href === p) ?? null;
+/** The stop a URL opens at: its hash first (old /tour/#key links), then its path. Home if neither matches. */
+export function stopForLocation(pathname: string, hash: string, stops: Stop[]): Stop {
+  const key = decodeURIComponent(hash.replace(/^#/, ""));
+  const byKey = key ? stops.find((s) => s.key === key) : undefined;
+  if (byKey) return byKey;
+  const path = pathname.endsWith("/") ? pathname : `${pathname}/`;
+  return stops.find((s) => s.href === path) ?? stops[0];
+}
+
+/** The page title for a stop, without the site name. Pages and the flight both use it. */
+export function stopTitle(stop: Stop): string | null {
+  if (stop.scene === "project" && stop.category && stop.project) {
+    const p = getProject(stop.category, stop.project);
+    if (p) return `${p.title} · ${p.proofType}`;
+  }
+  if (stop.scene === "planet" && stop.category) return getCategory(stop.category).name;
+  if (stop.scene === "sun" || stop.scene === "blackhole") return `About ${founder.name}`;
+  return null;
+}
+
+/** The full document title, as the layout's metadata template writes it. */
+export function documentTitle(stop: Stop, siteName: string): string {
+  const title = stopTitle(stop);
+  return title ? `${title} · ${siteName}` : `${founder.name} · ${siteName}`;
 }

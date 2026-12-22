@@ -3,10 +3,10 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, type Group, ShaderMaterial, Vector3 } from "three";
+import { useDispose } from "../dispose";
 import { seeded } from "../random";
 
 const RADIUS = 15000;
-
 
 /**
  * About 12,000 stars with real-looking brightness and color spread, a
@@ -72,18 +72,21 @@ export function Starfield({ count = 12000 }: { count?: number }) {
             gl_FragColor = vec4(vColor * core * core, 1.0);
           }`,
         vertexColors: true,
-        transparent: true,
+        // Drawn first with the solid objects and ignoring depth: the stars are
+        // behind everything, however far the planets are.
         depthWrite: false,
+        depthTest: false,
         blending: AdditiveBlending,
       }),
     [pixelRatio],
   );
 
-  useFrame(() => group.current?.position.copy(camera.getWorldPosition(new Vector3())));
+  useDispose(geometry, material);
+  useFrame(() => group.current?.position.copy(camera.position));
 
   return (
     <group ref={group}>
-      <points geometry={geometry} material={material} frustumCulled={false} renderOrder={-10} />
+      <points geometry={geometry} material={material} frustumCulled={false} renderOrder={-100} />
     </group>
   );
 }

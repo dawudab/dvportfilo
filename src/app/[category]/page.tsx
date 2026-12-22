@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { journey, stopTitle } from "@/content/journey";
 import { activeCategories } from "@/content/projects";
-import { PlanetText } from "@/ui/StopText";
+import { Journey } from "@/ui/Journey";
 
 export const dynamicParams = false;
 
@@ -19,17 +20,17 @@ function find(id: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { category } = await params;
   const c = find(category);
-  if (!c) return {};
+  const stop = journey().find((s) => s.key === category);
+  if (!c || !stop) return {};
   return {
-    title: c.name,
+    title: stopTitle(stop),
     description: `${c.name}: ${c.purpose}`,
-    alternates: { canonical: `/${c.id}/` },
+    alternates: { canonical: stop.href },
   };
 }
 
 export default async function PlanetPage({ params }: Props) {
   const { category } = await params;
-  const c = find(category);
-  if (!c) notFound();
-  return <PlanetText category={c} />;
+  if (!find(category)) notFound();
+  return <Journey current={category} />;
 }
