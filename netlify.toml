@@ -1,0 +1,18 @@
+# Netlify: static export. Not deployed yet; connect the GitHub repo when approved.
+[build]
+  command = "npm run build"
+  publish = "out"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Generated social preview images have no file extension.
+[[headers]]
+  for = "/opengraph-image"
+  [headers.values]
+    Content-Type = "image/png"
+
+[[headers]]
+  for = "/*/opengraph-image"
+  [headers.values]
+    Content-Type = "image/png"

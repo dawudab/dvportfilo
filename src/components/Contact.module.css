@@ -1,0 +1,76 @@
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.list li {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.link {
+  font-size: 1.125rem;
+  font-weight: 700;
+  word-break: break-word;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+}
+
+.compact .link {
+  font-size: 1rem;
+  min-height: 40px;
+}
+
+.footer {
+  position: relative;
+  z-index: 3;
+  background: var(--space-deep);
+  border-top: var(--u) solid var(--border);
+  padding-block: clamp(2rem, 5vw, 3rem) 1.5rem;
+}
+
+.footer:focus {
+  outline: none;
+}
+
+.inner {
+  display: grid;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .inner {
+    grid-template-columns: 1fr auto;
+    align-items: start;
+  }
+  .list {
+    grid-template-columns: auto auto;
+    gap: 2.5rem;
+  }
+  /* Compact list (landing Comms panel) stays one column. */
+  .list.compact {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+}
+
+.heading {
+  font-size: clamp(1.4rem, 2.5vw, 1.75rem);
+  margin-bottom: 0.5rem;
+}
+
+.note {
+  color: var(--text-2);
+  max-width: 32rem;
+}
+
+.fine {
+  margin-top: 2rem;
+  color: var(--text-2);
+  font-size: 0.875rem;
+}

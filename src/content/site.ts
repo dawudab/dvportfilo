@@ -1,0 +1,56 @@
+/**
+ * Site-wide copy: founder, contact, Vega.
+ * Anything not yet supplied is a visible [NEEDS CONTENT: …] marker.
+ * Never replace a marker with plausible-sounding copy.
+ */
+
+export const site = {
+  name: "DV Labs Flight Deck",
+  studio: "DV Labs",
+  description:
+    "The portfolio of Derrick Parker Jr., founder of DV Labs. Software, creative tools and interactive experiences, with a real project one click away.",
+};
+
+export const founder = {
+  name: "Derrick Parker Jr.",
+  role: "Founder of DV Labs",
+  /** Approved intro line (owner approved 22 Dec 2026). */
+  intro: {
+    headline: "I’m Derrick Parker Jr., founder of DV Labs.",
+    body: "I build software, creative tools, and interactive experiences. Start with a real project, or fly through the work.",
+  },
+  portrait: null as null | { src: string; alt: string },
+  bio: null as null | string[],
+};
+
+export const contact = {
+  email: "talentxhype@gmail.com",
+  phoneDisplay: "(404) 823-9960",
+  phoneHref: "tel:+14048239960",
+};
+
+export const vega = {
+  name: "Vega",
+  /** May change later; keep the label in one place. */
+  role: "DV Labs’ AI receptionist",
+};
+
+/**
+ * How the work gets built. Quoted from the public "DV Systems Method"
+ * on dvlabs.app (checked 22 Dec 2026).
+ */
+export const method = {
+  title: "The DV Systems Method",
+  summary:
+    "A repeatable way of working — so the outcome depends on process, not improvisation.",
+  steps: [
+    { name: "Discover", text: "Understand the operation and what it is actually costing you." },
+    { name: "Map", text: "Document the workflow exactly as it runs today." },
+    { name: "Identify", text: "Find friction, duplication and bottlenecks worth removing." },
+    { name: "Architect", text: "Design the improved operating system around real work." },
+    { name: "Deploy", text: "Build, configure and roll it out to customers and staff." },
+    { name: "Verify", text: "Test, remediate and document limitations honestly." },
+    { name: "Evolve", text: "Keep improving the system after launch." },
+  ],
+  sourceURL: "https://dvlabs.app/",
+};

@@ -1,0 +1,67 @@
+.tour {
+  padding-top: var(--header-h);
+  padding-bottom: 4rem;
+}
+
+/* Each stop gets most of a screen so the scene can change between them. */
+.stop {
+  min-height: 85svh;
+  display: grid;
+  align-content: end;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: var(--content);
+  margin-inline: auto;
+  padding: 2rem var(--gutter);
+}
+
+.card {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  max-width: 44rem;
+}
+
+.warmCard {
+  background: #1a1820;
+  border-color: #5a4337;
+}
+
+.h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  font-weight: 800;
+}
+
+.h2 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 800;
+}
+
+.h2 a {
+  color: var(--text);
+}
+
+.permalink {
+  color: var(--text-2);
+  font-size: 0.9rem;
+  background: var(--panel-2);
+  padding: 0.4rem 0.75rem;
+  width: fit-content;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.count {
+  color: var(--text-2);
+}
+
+.tag {
+  background: var(--panel-2);
+  border: var(--u) solid var(--border);
+  padding: 0.35rem 0.75rem;
+  width: fit-content;
+}

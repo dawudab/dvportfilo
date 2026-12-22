@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DV Labs Flight Deck
 
-## Getting Started
+Portfolio of Derrick Parker Jr., founder of DV Labs. A pixel-art cockpit you can
+fly through, with a plain project index that never requires the flight.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # http://localhost:3000
+npm run build        # static site in ./out
+npm test             # end-to-end checks (needs a build; uses installed Google Chrome)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Edit content
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Everything visitors read comes from two files:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `src/content/projects.ts` is the one project registry. The index, planet pages,
+  project pages, star map, progress gauge and tour are all built from it. A project
+  appears only when `ownerApproval: true`. Set `checkedOn` whenever you re-check
+  its links. Never add metrics, testimonials or results without proof and permission.
+- `src/content/site.ts` holds the founder intro, bio, contact and Vega. Missing
+  copy shows as a visible `[NEEDS CONTENT: …]` marker; replace it with approved copy,
+  never with filler.
 
-## Learn More
+Images live in `public/projects/<slug>/`.
 
-To learn more about Next.js, take a look at the following resources:
+## How it fits together
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Routes are the source of truth: `/`, `/projects/`, `/<category>/`,
+  `/<category>/<slug>/`, `/about/`, `/tour/` (stops are `#anchors`).
+- `src/scene/` draws the cockpit on one fixed canvas behind the page. It loads after
+  the content and nothing depends on it. `flight.ts` holds where things sit for each
+  scene; `controller.ts` maps the route or tour scroll to a scene and animates it.
+- Motion follows the visitor's system setting until they use the Motion switch,
+  which is remembered.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploy
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`netlify.toml` builds with `npm run build` and publishes `out/`. Not deployed yet.

@@ -1,0 +1,121 @@
+.header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  height: var(--header-h);
+  display: grid;
+  grid-template-rows: var(--nav-h) var(--inst-h);
+  background: var(--panel-2);
+  border-bottom: var(--u) solid var(--border);
+  box-shadow:
+    0 var(--u) 0 0 var(--border-dark),
+    inset 0 calc(var(--u) * -1) 0 0 #1b263b;
+}
+
+.instruments {
+  border-top: var(--u) solid var(--border-dark);
+  background: #0c1322;
+  min-width: 0;
+}
+
+.inner {
+  width: 100%;
+  height: 100%;
+  max-width: 90rem;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  min-height: 44px;
+}
+
+.brand .sub {
+  color: var(--text-2);
+}
+
+.mark {
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 4);
+  background: var(--peach);
+  box-shadow:
+    0 0 0 var(--u) #7a4c33,
+    calc(var(--u) * 6) 0 0 calc(var(--u) * -1) var(--mint);
+  margin-right: calc(var(--u) * 4);
+}
+
+.nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: clamp(0.25rem, 1.5vw, 1.25rem);
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0.5rem;
+  color: var(--text-2);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.95rem;
+  border-bottom: var(--u) solid transparent;
+}
+
+.nav a:hover {
+  color: var(--text);
+}
+
+.nav a[aria-current="page"] {
+  color: var(--text);
+  border-bottom-color: var(--mint);
+}
+
+.nav .contact {
+  color: var(--mint);
+}
+
+.nav a,
+.name {
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .brand .sub {
+    display: none;
+  }
+  .nav a {
+    font-size: 0.875rem;
+    padding-inline: 0.35rem;
+  }
+  .nav ul {
+    gap: 0;
+  }
+}
+
+/* Phones: the mark alone links home (it has an accessible name). */
+@media (max-width: 479px) {
+  .name {
+    display: none;
+  }
+  .mark {
+    margin-right: calc(var(--u) * 3);
+  }
+}
+
+@media (max-width: 359px) {
+  .long {
+    display: none;
+  }
+}

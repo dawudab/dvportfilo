@@ -1,0 +1,65 @@
+.head {
+  display: grid;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.groupHead {
+  display: inline-block;
+  background: var(--panel-2);
+  border: var(--u) solid var(--border);
+  padding: 0.6rem 1rem;
+}
+
+.filter {
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-2);
+  background: var(--panel);
+  border: var(--u) solid var(--border);
+  cursor: pointer;
+}
+
+.filter:hover {
+  color: var(--text);
+  border-color: var(--mint-dim);
+}
+
+.filter[aria-pressed="true"] {
+  color: var(--space);
+  background: var(--mint);
+  border-color: var(--mint);
+}
+
+.count {
+  margin-top: 1rem;
+  color: var(--text-2);
+  font-size: 0.9rem;
+}
+
+.group {
+  margin-top: 2rem;
+}
+
+.groupTitle {
+  font-size: clamp(1.4rem, 3vw, 1.8rem);
+}
+
+.groupPurpose {
+  color: var(--text-2);
+  margin-top: 0.35rem;
+}
+
+.list {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1.25rem;
+}
