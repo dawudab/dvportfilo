@@ -153,7 +153,7 @@ function usePointerLook() {
 function worldSpans(stops: ReturnType<typeof journey>) {
   const spans: { category: CategoryId; from: number; to: number }[] = [];
   stops.forEach((stop, i) => {
-    if (stop.scene !== "planet" || !stop.category || !worlds[stop.category]) return;
+    if (stop.scene !== "planet" || !stop.category) return;
     let end = i;
     while (stops[end + 1]?.category === stop.category) end++;
     spans.push({ category: stop.category, from: i - 0.6, to: end + 1.05 });
@@ -295,7 +295,7 @@ function Flight({ model, detail }: { model: string; detail: number }) {
         <Sun />
         <BlackHole />
         {spans.map(({ category }) => {
-          const world = worlds[category]!;
+          const world = worlds[category];
           const planetStop = stops.findIndex((s) => s.key === category);
           const firstLandmark = stops[planetStop + 1];
           return (
@@ -314,7 +314,7 @@ function Flight({ model, detail }: { model: string; detail: number }) {
         <directionalLight ref={sunLight} intensity={2.4} color={palette.sunWarm} />
       </group>
       {mounted.map((category) => {
-        const World = worlds[category]!.Surface;
+        const World = worlds[category].Surface;
         return (
           <group key={category} ref={(g) => void (surfaces.current[category] = g)} visible={false}>
             <World projects={projectsIn(category)} detail={detail} />

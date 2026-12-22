@@ -2,7 +2,7 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
-import { AdditiveBlending, BackSide, Color, ShaderMaterial, type Vector3 } from "three";
+import { AdditiveBlending, BackSide, Color, DoubleSide, ShaderMaterial, type Vector3 } from "three";
 import { useDispose } from "../dispose";
 import { towardSun } from "../layout";
 import { noiseGLSL } from "../shaders/noise";
@@ -19,6 +19,10 @@ export type PlanetLook = {
   cityColor: string;
   clouds: number;
   atmosphere: string;
+  /** 0..1: lightning flickering inside the clouds. */
+  storm?: number;
+  /** A ring system, in planet radii, tilted by `tilt` radians. */
+  rings?: { inner: number; outer: number; color: string; tilt: number };
 };
 
 /**
@@ -43,6 +47,7 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
           uCity: { value: look.cityLights },
           uCityColor: { value: new Color(look.cityColor) },
           uClouds: { value: look.clouds },
+          uStorm: { value: look.storm ?? 0 },
         },
         vertexShader: /* glsl */ `
           varying vec3 vObj;
@@ -61,7 +66,7 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
           varying vec3 vNormalW;
           varying vec3 vPosW;
           uniform vec3 uSun;
-          uniform float uTime, uSeed, uLand, uCity, uClouds;
+          uniform float uTime, uSeed, uLand, uCity, uClouds, uStorm;
           uniform vec3 uOceanDeep, uOceanShallow, uGroundLow, uGroundHigh, uCityColor;
           void main() {
             vec3 p = vObj * 1.9 + uSeed;
@@ -102,6 +107,14 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
             color += uCityColor * lights * 1.6 * (1.0 - c * 0.85);
 
             color = mix(color, vec3(0.92, 0.94, 1.0) * (0.015 + max(lambert, 0.0) * 1.05), c * 0.9);
+
+            // Lightning: brief flashes lighting cloud cells from inside, seen best on the night side.
+            if (uStorm > 0.0) {
+              vec3 cell = floor(vObj * 9.0);
+              float beat = floor(uTime * 3.0 + hash13(cell) * 40.0);
+              float flash = step(0.985, hash13(cell + beat)) * fract(-uTime * 3.0 - hash13(cell) * 40.0);
+              color += vec3(0.75, 0.82, 1.0) * flash * c * uStorm * 2.5 * (1.0 - day * 0.7);
+            }
             gl_FragColor = vec4(color, 1.0);
           }`,
       }),
@@ -142,7 +155,52 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
       }),
     [look, position, sun],
   );
-  useDispose(surface, atmosphere);
+  const rings = useMemo(
+    () =>
+      look.rings &&
+      new ShaderMaterial({
+        uniforms: {
+          uSun: { value: sun },
+          uCenter: { value: position },
+          uRadius: { value: radius },
+          uInner: { value: look.rings.inner * radius },
+          uOuter: { value: look.rings.outer * radius },
+          uColor: { value: new Color(look.rings.color) },
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vPosW;
+          void main() {
+            vec4 w = modelMatrix * vec4(position, 1.0);
+            vPosW = w.xyz;
+            gl_Position = projectionMatrix * viewMatrix * w;
+          }`,
+        fragmentShader: /* glsl */ `
+          ${noiseGLSL}
+          varying vec3 vPosW;
+          uniform vec3 uSun, uCenter, uColor;
+          uniform float uRadius, uInner, uOuter;
+          void main() {
+            float r = length(vPosW - uCenter);
+            float t = (r - uInner) / (uOuter - uInner);
+            if (t < 0.0 || t > 1.0) discard;
+            // Many fine bands of differing density, with a few clear gaps.
+            float bands = valueNoise(vec3(t * 90.0, 0.0, 0.0)) * 0.6 + valueNoise(vec3(t * 340.0, 3.0, 0.0)) * 0.4;
+            float gaps = smoothstep(0.02, 0.05, abs(t - 0.62)) * smoothstep(0.01, 0.03, abs(t - 0.31));
+            float density = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.85, 1.0, t)) * (0.25 + bands * 0.75) * gaps;
+            // The planet's shadow across the rings.
+            vec3 toPoint = vPosW - uCenter;
+            float along = dot(toPoint, uSun);
+            float off = length(toPoint - uSun * along);
+            float shadow = along < 0.0 ? smoothstep(uRadius * 0.97, uRadius * 1.03, off) : 1.0;
+            gl_FragColor = vec4(uColor * (0.15 + 1.1 * shadow) * density, density * 0.85);
+          }`,
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+      }),
+    [look, position, radius, sun],
+  );
+  useDispose(surface, atmosphere, rings);
 
   useFrame((state) => {
     surface.uniforms.uTime.value = state.clock.elapsedTime;
@@ -164,6 +222,11 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
       <mesh material={atmosphere}>
         <sphereGeometry args={[radius * 1.045, 96, 64]} />
       </mesh>
+      {rings && look.rings && (
+        <mesh material={rings} rotation={[Math.PI / 2 - look.rings.tilt, 0, 0.35]}>
+          <ringGeometry args={[look.rings.inner * radius, look.rings.outer * radius, 256, 1]} />
+        </mesh>
+      )}
     </group>
   );
 }

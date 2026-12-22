@@ -83,3 +83,10 @@
 :global(html[data-flight="on"]) .passage + .passage {
   margin-top: 0;
 }
+
+/* A role held, not a thing built: set apart from the description. */
+.role {
+  margin: 0.6rem 0 0;
+  font-weight: 600;
+  color: var(--glass-text);
+}

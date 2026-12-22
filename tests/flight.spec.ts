@@ -32,9 +32,12 @@ function textOpacity(page: Page, key: string) {
 }
 
 /** Scrolls to a stop's dwell and waits for the flight to settle there. */
+/** Flying the whole route passes every world, and software rendering compiles each one's shaders on the way. */
+const ACROSS = { timeout: 15000 };
+
 async function scrollToStop(page: Page, key: string) {
   await page.locator(`#${key}`).evaluate((el) => window.scrollTo(0, (el as HTMLElement).offsetTop + 20));
-  await expect.poll(() => textOpacity(page, key), { timeout: 6000 }).toBeGreaterThan(0.9);
+  await expect.poll(() => textOpacity(page, key), ACROSS).toBeGreaterThan(0.9);
 }
 
 test.describe("Text version: without JavaScript every page is complete", () => {
@@ -140,12 +143,12 @@ test.describe("The flight", () => {
     await page.getByRole("button", { name: "Star map" }).click();
     await page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: "About Derrick" }).click();
     await expect(page).toHaveURL(/\/about\/$/);
-    await expect.poll(() => textOpacity(page, "derrick"), { timeout: 8000 }).toBeGreaterThan(0.9);
+    await expect.poll(() => textOpacity(page, "derrick"), ACROSS).toBeGreaterThan(0.9);
     await page.goBack();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
-    await expect.poll(() => textOpacity(page, "launch"), { timeout: 8000 }).toBeGreaterThan(0.9);
+    await expect.poll(() => textOpacity(page, "launch"), ACROSS).toBeGreaterThan(0.9);
     await page.goForward();
-    await expect.poll(() => textOpacity(page, "derrick"), { timeout: 8000 }).toBeGreaterThan(0.9);
+    await expect.poll(() => textOpacity(page, "derrick"), ACROSS).toBeGreaterThan(0.9);
     await page.reload();
     await flightReady(page);
     await expect.poll(() => textOpacity(page, "derrick")).toBeGreaterThan(0.9);
@@ -155,9 +158,9 @@ test.describe("The flight", () => {
     await page.goto("/about/#black-hole");
     await flightReady(page);
     await page.getByRole("link", { name: /Fall through/ }).click();
-    await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).hash, { timeout: 10000 }).toBe("/");
-    await expect.poll(() => page.evaluate(() => scrollY), { timeout: 10000 }).toBe(0);
-    await expect.poll(() => textOpacity(page, "launch"), { timeout: 8000 }).toBeGreaterThan(0.9);
+    await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).hash, ACROSS).toBe("/");
+    await expect.poll(() => page.evaluate(() => scrollY), ACROSS).toBe(0);
+    await expect.poll(() => textOpacity(page, "launch"), ACROSS).toBeGreaterThan(0.9);
   });
 
   test("Home is always available and flies home", async ({ page }) => {

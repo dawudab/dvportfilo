@@ -7,14 +7,17 @@ export type CategoryId =
   | "client-systems"
   | "tools-products"
   | "creative-games"
-  | "concept-lab";
+  | "concept-lab"
+  | "partnerships";
 
-/** The four allowed proof labels. Keep them distinct; never mix. */
+/** The allowed proof labels. Keep them distinct; never mix. */
 export type ProofType =
   | "Client case study"
   | "Tryable demo"
   | "Product"
-  | "Concept";
+  | "Concept"
+  /** Something Derrick holds a role in, not something he built. */
+  | "Role";
 
 export interface Artifact {
   kind: "image" | "video" | "demo";
@@ -39,9 +42,15 @@ export interface Project {
   slug: string;
   category: CategoryId;
   title: string;
-  /** Who it helps. */
-  audience: string;
-  problem: string;
+  /** Its real stage, shown beside the proof label: live, beta, playable build, pilot, prototype or concept. */
+  stage: string;
+  /** For a Role entry: Derrick's role. */
+  role?: string;
+  /** Who it helps, when a public source says so. */
+  audience?: string;
+  /** The problem it solves, when a public source says so. */
+  problem?: string;
+  /** The one sentence shown with it: what was built, or for a Role entry, what the product does. */
   whatBuilt: string;
   /** Optional list of documented capabilities, quoted from public proof. */
   capabilities?: string[];

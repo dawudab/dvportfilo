@@ -30,6 +30,13 @@ Required attribution:
 ## Project material
 
 - `public/projects/mpk-fitness-club/homepage-2026-12-22.jpg` is a screenshot of MPK Fitness Club's public homepage, taken 22 December 2026. Using it was approved for this site.
+- Six more captures, each of the project's own public page, taken 22 December 2026 for the projects the site owner chose in the 3D brief:
+  - `public/projects/dv-labs/homepage-2026-12-22.jpg` (https://dvlabs.app/)
+  - `public/projects/praxis/homepage-2026-12-22.jpg` (https://praxis.dvlabs.app/)
+  - `public/projects/rookwild/browser-build-2026-12-22.jpg` (the playable browser build, in play)
+  - `public/projects/matterline/guided-demo-2026-12-22.jpg` (the guided demo)
+  - `public/projects/afterhop/concept-page-2026-12-22.jpg` (the concept page)
+  - `public/projects/devbrief/homepage-2026-12-22.jpg` (https://devbrief.app/)
 
 ## Made for this project, in code
 

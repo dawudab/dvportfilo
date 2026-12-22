@@ -106,7 +106,7 @@ function surfacePose(stop: Stop, tall: boolean): StopPose | null {
   if (!stop.category || !stop.project) return null;
   const world = worlds[stop.category];
   const project = getProject(stop.category, stop.project);
-  const view = world && project ? world.hoverViews[projectsIn(stop.category).indexOf(project)] : undefined;
+  const view = project ? world.hoverViews[projectsIn(stop.category).indexOf(project)] : undefined;
   if (!view) return null;
   const position = new Vector3(...view.position);
   const direction = new Vector3(...(tall ? view.lookAtTall : view.lookAt)).sub(position).normalize();
@@ -139,7 +139,7 @@ function cruise(a: StopPose, b: StopPose): Leg {
 
 /** Down through the atmosphere to the first landmark. The clouds hide the switch to the surface. */
 function entry(a: StopPose, b: StopPose, category: CategoryId): Leg {
-  const world = worlds[category]!;
+  const world = worlds[category];
   const center = planetPosition(category);
   const radius = world.planet.radius;
   const up = a.position.clone().sub(center).normalize();
@@ -168,7 +168,7 @@ function entry(a: StopPose, b: StopPose, category: CategoryId): Leg {
 
 /** Up from the last landmark into the clouds, then out into space toward the next stop. */
 function departure(a: StopPose, b: StopPose, category: CategoryId): Leg {
-  const world = worlds[category]!;
+  const world = worlds[category];
   const center = planetPosition(category);
   const out0 = b.position.clone().sub(center).normalize();
   const leave = center.clone().addScaledVector(out0, world.planet.radius * 1.08);

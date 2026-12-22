@@ -1,15 +1,13 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
-  BackSide,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
-  type Group,
   InstancedBufferAttribute,
   type InstancedMesh,
   Matrix4,
@@ -23,8 +21,8 @@ import type { Project } from "@/content/types";
 import { noiseGLSL } from "../shaders/noise";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
-import { getShared, requestFly, subscribeShared } from "../state";
-import { LandmarkScreen, SignalBeam } from "./Landmark";
+import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, SkyDome, worldMaterial as baseMaterial } from "./atmosphere";
+import { LandmarkScreen, SignalBeam, useLandmark } from "./Landmark";
 import type { World } from "./types";
 
 /**
@@ -34,9 +32,15 @@ import type { World } from "./types";
  */
 
 const SUN = new Vector3(1.15, 0.07, 1).normalize();
-const HAZE_COOL = new Color("#34465e");
-const HAZE_WARM = new Color("#c9896a");
-const FOG_DENSITY = 0.00042;
+const AIR: Atmosphere = {
+  sun: SUN,
+  hazeCool: new Color("#34465e"),
+  hazeWarm: new Color("#c9896a"),
+  fogDensity: 0.00042,
+  zenith: new Color(0.035, 0.07, 0.15),
+  upper: new Color(0.09, 0.17, 0.29),
+  sunset: new Color(0.98, 0.66, 0.42),
+};
 const HALL_POSITION = new Vector3(-95, 0, 190);
 const SHIP_HOVER = new Vector3(0, 26, 0);
 
@@ -46,93 +50,27 @@ function coastX(z: number) {
 }
 
 
-/** Sky, haze and fog, shared by every custom material in this world. */
-const atmosphereGLSL = /* glsl */ `
-  uniform vec3 uSun;
-  uniform vec3 uHazeCool;
-  uniform vec3 uHazeWarm;
-  uniform float uFogDensity;
-  vec3 hazeColor(vec3 dir) {
-    float toSun = max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
-    return mix(uHazeCool, uHazeWarm, pow(toSun, 5.0) * 0.85);
-  }
-  vec3 applyFog(vec3 color, vec3 worldPos) {
-    vec3 d = worldPos - cameraPosition;
-    float dist = length(d);
-    float f = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
-    return mix(color, hazeColor(d / dist), f);
-  }
-  vec3 skyColor(vec3 dir) {
-    float h = dir.y;
-    float toSun = max(dot(dir, uSun), 0.0);
-    vec3 zenith = vec3(0.035, 0.07, 0.15);
-    vec3 upper = vec3(0.09, 0.17, 0.29);
-    vec3 col = mix(hazeColor(dir), upper, smoothstep(0.0, 0.22, h));
-    col = mix(col, zenith, smoothstep(0.22, 0.85, h));
-    col = mix(col, vec3(0.98, 0.66, 0.42), pow(toSun, 8.0) * (1.0 - smoothstep(0.0, 0.3, h)) * 0.9);
-    col += vec3(1.0, 0.75, 0.5) * pow(toSun, 900.0) * 3.0;
-    col += vec3(1.0, 0.92, 0.8) * smoothstep(0.99965, 0.9998, toSun) * 6.0;
-    return col;
-  }
-`;
 
-const worldVertex = /* glsl */ `
-  varying vec3 vWorld;
-  varying vec3 vNormalW;
+function worldMaterial(fragmentBody: string, extra: Record<string, { value: unknown }> = {}) {
+  return baseMaterial(AIR, fragmentBody, extra);
+}
+
+const SKY = /* glsl */ `
   void main() {
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vWorld = w.xyz;
-    gl_Position = projectionMatrix * viewMatrix * w;
-  }
-`;
-
-function worldMaterial(fragmentBody: string, extra: Record<string, { value: unknown }> = {}, options: Partial<ShaderMaterial> = {}) {
-  return new ShaderMaterial({
-    uniforms: { uSun: { value: SUN }, uHazeCool: { value: HAZE_COOL }, uHazeWarm: { value: HAZE_WARM }, uFogDensity: { value: FOG_DENSITY }, ...extra },
-    vertexShader: worldVertex,
-    fragmentShader: `${noiseGLSL}\n${atmosphereGLSL}\nvarying vec3 vWorld;\nvarying vec3 vNormalW;\n${fragmentBody}`,
-    ...options,
-  });
-}
-
-function Sky() {
-  const group = useRef<Group>(null);
-  const camera = useThree((s) => s.camera);
-  const material = useMemo(
-    () =>
-      worldMaterial(
-        /* glsl */ `
-        void main() {
-          vec3 dir = normalize(vWorld - cameraPosition);
-          vec3 col = skyColor(dir);
-          // Long, thin clouds low over the horizon, lit from beneath by the sun.
-          float band = smoothstep(0.015, 0.05, dir.y) * (1.0 - smoothstep(0.12, 0.26, dir.y));
-          vec3 q = vec3(dir.x / (dir.y + 0.1), dir.y * 30.0, dir.z / (dir.y + 0.1));
-          float cloud = smoothstep(0.5, 0.75, fbm(q * vec3(1.4, 1.0, 1.4))) * band;
-          float toSun = max(dot(dir, uSun), 0.0);
-          vec3 cloudColor = mix(vec3(0.12, 0.13, 0.17), vec3(0.95, 0.55, 0.33), pow(toSun, 4.0));
-          col = mix(col, cloudColor, cloud * 0.85);
-          // The first stars of the evening.
-          float star = step(0.9965, hash13(floor(dir * 700.0))) * smoothstep(0.35, 0.9, dir.y);
-          col += vec3(0.7, 0.75, 0.85) * star * 0.5;
-          gl_FragColor = vec4(col, 1.0);
-        }`,
-        {},
-        { side: BackSide, depthWrite: false },
-      ),
-    [],
-  );
-  useDispose(material);
-  useFrame(() => group.current?.position.copy(camera.position));
-  return (
-    <group ref={group}>
-      <mesh material={material} renderOrder={-10}>
-        <sphereGeometry args={[9000, 48, 32]} />
-      </mesh>
-    </group>
-  );
-}
+    vec3 dir = normalize(vWorld - cameraPosition);
+    vec3 col = skyColor(dir);
+    // Long, thin clouds low over the horizon, lit from beneath by the sun.
+    float band = smoothstep(0.015, 0.05, dir.y) * (1.0 - smoothstep(0.12, 0.26, dir.y));
+    vec3 q = vec3(dir.x / (dir.y + 0.1), dir.y * 30.0, dir.z / (dir.y + 0.1));
+    float cloud = smoothstep(0.5, 0.75, fbm(q * vec3(1.4, 1.0, 1.4))) * band;
+    float toSun = max(dot(dir, uSun), 0.0);
+    vec3 cloudColor = mix(vec3(0.12, 0.13, 0.17), vec3(0.95, 0.55, 0.33), pow(toSun, 4.0));
+    col = mix(col, cloudColor, cloud * 0.85);
+    // The first stars of the evening.
+    float star = step(0.9965, hash13(floor(dir * 700.0))) * smoothstep(0.35, 0.9, dir.y);
+    col += vec3(0.7, 0.75, 0.85) * star * 0.5;
+    gl_FragColor = vec4(col, 1.0);
+  }`;
 
 function Sea() {
   const material = useMemo(
@@ -271,7 +209,7 @@ function City({ count }: { count: number }) {
   const material = useMemo(
     () =>
       new ShaderMaterial({
-        uniforms: { uSun: { value: SUN }, uHazeCool: { value: HAZE_COOL }, uHazeWarm: { value: HAZE_WARM }, uFogDensity: { value: FOG_DENSITY } },
+        uniforms: atmosphereUniforms(AIR),
         vertexShader: /* glsl */ `
           attribute vec3 aScale;
           attribute float aSeed;
@@ -348,7 +286,7 @@ function StreetLights({ count }: { count: number }) {
   const material = useMemo(
     () =>
       new ShaderMaterial({
-        uniforms: { uPixelRatio: { value: pixelRatio }, uSun: { value: SUN }, uHazeCool: { value: HAZE_COOL }, uHazeWarm: { value: HAZE_WARM }, uFogDensity: { value: FOG_DENSITY } },
+        uniforms: { uPixelRatio: { value: pixelRatio }, ...atmosphereUniforms(AIR) },
         vertexShader: /* glsl */ `
           uniform float uPixelRatio;
           varying vec3 vWorld;
@@ -385,9 +323,7 @@ function StreetLights({ count }: { count: number }) {
  */
 function TrainingHall({ project }: { project: Project }) {
   const facing = Math.atan2(SHIP_HOVER.x - HALL_POSITION.x, SHIP_HOVER.z - HALL_POSITION.z);
-  const [hovered, setHovered] = useState(false);
-  const highlighted = useSyncExternalStore(subscribeShared, () => getShared().highlight === project.slug, () => false);
-  const lit = hovered || highlighted;
+  const { lit, bind } = useLandmark(project);
   const ribs = useMemo(() => Array.from({ length: 12 }, (_, i) => -60 + i * (120 / 11)), []);
   return (
     <group position={HALL_POSITION} rotation-y={facing}>
@@ -420,21 +356,7 @@ function TrainingHall({ project }: { project: Project }) {
         </group>
       ))}
       {/* The facade screen and its frame. */}
-      <group
-        position={[0, 36, 0.8]}
-        onClick={(e) => {
-          e.stopPropagation();
-          requestFly(project.slug);
-        }}
-        onPointerOver={() => {
-          setHovered(true);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          setHovered(false);
-          document.body.style.cursor = "";
-        }}
-      >
+      <group position={[0, 36, 0.8]} {...bind}>
         <LandmarkScreen project={project} width={96} lit={lit} />
         <mesh position={[0, 0, -0.6]}>
           <boxGeometry args={[100, 64, 1]} />
@@ -459,7 +381,7 @@ function TrainingHall({ project }: { project: Project }) {
 function ClientSystemsSurface({ projects, detail }: { projects: Project[]; detail: number }) {
   return (
     <>
-      <Sky />
+      <SkyDome a={AIR} body={SKY} />
       <Sea />
       <Land />
       <Hills />

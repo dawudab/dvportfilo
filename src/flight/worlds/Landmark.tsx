@@ -2,11 +2,38 @@
 
 import { useTexture } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import type { ThreeEvent } from "@react-three/fiber";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AdditiveBlending, Color, DoubleSide, type MeshBasicMaterial, ShaderMaterial, SRGBColorSpace } from "three";
 import type { Project } from "@/content/types";
 import { useDispose } from "../dispose";
 import { palette } from "../palette";
+import { getShared, requestFly, subscribeShared } from "../state";
+
+/**
+ * A landmark answers the visitor: it lights up while hovered, or while its
+ * link on the glass is hovered or focused, and selecting it flies there.
+ * Spread `bind` on the part that takes the pointer.
+ */
+export function useLandmark(project: Project) {
+  const [hovered, setHovered] = useState(false);
+  const highlighted = useSyncExternalStore(subscribeShared, () => getShared().highlight === project.slug, () => false);
+  const bind = {
+    onClick: (e: ThreeEvent<MouseEvent>) => {
+      e.stopPropagation();
+      requestFly(project.slug);
+    },
+    onPointerOver: () => {
+      setHovered(true);
+      document.body.style.cursor = "pointer";
+    },
+    onPointerOut: () => {
+      setHovered(false);
+      document.body.style.cursor = "";
+    },
+  };
+  return { lit: hovered || highlighted, bind };
+}
 
 /**
  * The part every landmark shares: a giant screen showing the project's real

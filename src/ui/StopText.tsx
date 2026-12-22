@@ -40,48 +40,60 @@ export function PlanetText({ category, level }: { category: Category; level: Lev
   );
 }
 
-/** A project's text beside its landmark: name, proof label, one sentence and one main link. */
+/** A project's text beside its landmark: name, proof label and stage, one sentence and one main link. */
 export function ProjectText({ project, level }: { project: Project; level: Level }) {
   const [open, setOpen] = useState(false);
   const moreId = useId();
   const Sub = level === 1 ? "h2" : "h3";
+  const hasMore = Boolean(project.problem || project.capabilities || project.launchURL);
   return (
     <div className={`${styles.block} ${glass.projected}`}>
       <span className={glass.scrim} aria-hidden="true" />
-      <p className={glass.eyebrow}>{project.proofType}</p>
+      <p className={glass.eyebrow}>
+        {project.proofType} · {project.stage}
+      </p>
       <Heading level={level} className={styles.heading}>
         {project.title}
       </Heading>
+      {project.role && <p className={styles.role}>Derrick’s role: {project.role}</p>}
       <p className={glass.body}>{project.whatBuilt}</p>
       <div className={styles.actions}>
         <a href={project.cta.href} target="_blank" rel="noopener" className={glass.action}>
           {project.cta.label} <span className={glass.arrow} aria-hidden="true">↗</span>
           <span className="visually-hidden"> (opens in a new tab)</span>
         </a>
-        <button type="button" className={`${glass.action} ${styles.more}`} aria-expanded={open} aria-controls={moreId} onClick={() => setOpen((o) => !o)}>
-          {open ? "Less" : "More"}
-        </button>
-      </div>
-      <div id={moreId} hidden={!open} className={styles.detail}>
-        <Sub className={glass.eyebrow}>The problem</Sub>
-        <p className={glass.body}>{project.problem}</p>
-        {project.capabilities && (
-          <>
-            <Sub className={glass.eyebrow}>What DV Labs built</Sub>
-            <ul className={styles.capabilities}>
-              {project.capabilities.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-            </ul>
-          </>
-        )}
-        {project.launchURL && (
-          <a href={project.launchURL} target="_blank" rel="noopener" className={glass.action}>
-            Visit the live site <span className={glass.arrow} aria-hidden="true">↗</span>
-            <span className="visually-hidden"> (opens in a new tab)</span>
-          </a>
+        {hasMore && (
+          <button type="button" className={`${glass.action} ${styles.more}`} aria-expanded={open} aria-controls={moreId} onClick={() => setOpen((o) => !o)}>
+            {open ? "Less" : "More"}
+          </button>
         )}
       </div>
+      {hasMore && (
+        <div id={moreId} hidden={!open} className={styles.detail}>
+          {project.problem && (
+            <>
+              <Sub className={glass.eyebrow}>The problem</Sub>
+              <p className={glass.body}>{project.problem}</p>
+            </>
+          )}
+          {project.capabilities && (
+            <>
+              <Sub className={glass.eyebrow}>What DV Labs built</Sub>
+              <ul className={styles.capabilities}>
+                {project.capabilities.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {project.launchURL && (
+            <a href={project.launchURL} target="_blank" rel="noopener" className={glass.action}>
+              Visit the live site <span className={glass.arrow} aria-hidden="true">↗</span>
+              <span className="visually-hidden"> (opens in a new tab)</span>
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 }
