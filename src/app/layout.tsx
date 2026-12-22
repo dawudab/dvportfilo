@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope, Silkscreen } from "next/font/google";
-import { SiteHeader } from "@/components/SiteHeader";
-import { SiteFooter } from "@/components/Contact";
-import { SceneLayer } from "@/scene/SceneLayer";
+import { Archivo, Manrope, Silkscreen } from "next/font/google";
+import { CockpitControls } from "@/ui/CockpitControls";
+import { FlightLayer } from "@/flight/FlightLayer";
 import { site } from "@/content/site";
 import { motionBootScript } from "@/scene/bus";
 import "./globals.css";
@@ -11,6 +10,14 @@ import "./globals.css";
 const manrope = Manrope({
   subsets: ["latin"],
   variable: "--font-text",
+  display: "swap",
+});
+
+// Display face for titles and labels: Archivo, set wide.
+const archivo = Archivo({
+  subsets: ["latin"],
+  axes: ["wdth"],
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -46,19 +53,18 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${silkscreen.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${manrope.variable} ${archivo.variable} ${silkscreen.variable}`} suppressHydrationWarning>
       <body>
         {/* Sets data-motion before first paint: saved choice, else the system setting. */}
         <script dangerouslySetInnerHTML={{ __html: motionBootScript }} />
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        <SceneLayer />
-        <SiteHeader />
+        <FlightLayer />
         <main id="main" tabIndex={-1}>
           {children}
         </main>
-        <SiteFooter />
+        <CockpitControls />
       </body>
     </html>
   );

@@ -3,6 +3,8 @@
    uses the same whole-number scale, so CSS pixel borders and canvas art match. */
 
 :root {
+  --glass-text: #eef6f4;
+  --glass-text-2: #c4d3d1;
   --space: #0b1020;
   --space-deep: #070b17;
   --panel: #141e32;

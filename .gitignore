@@ -46,3 +46,6 @@ next-env.d.ts
 # test output
 /test-results
 /playwright-report
+
+# 3D source files (only compressed copies in public/ are committed)
+/assets-src

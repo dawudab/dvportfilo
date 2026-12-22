@@ -54,3 +54,16 @@ export const method = {
   ],
   sourceURL: "https://dvlabs.app/",
 };
+
+/** Third-party work the site uses and must credit (see ASSETS.md). */
+export const credits = [
+  {
+    work: "Spacefighter Cockpit (Wasp Interdictor)",
+    workUrl: "https://sketchfab.com/3d-models/spacefighter-cockpit-wasp-interdictor-db4aa67fe1164ec088083d7dac2d273f",
+    author: "Comrade1280",
+    authorUrl: "https://sketchfab.com/comrade1280",
+    license: "CC BY 4.0",
+    licenseUrl: "http://creativecommons.org/licenses/by/4.0/",
+    changes: "Screens replaced with live instruments, lights recolored, textures compressed.",
+  },
+];

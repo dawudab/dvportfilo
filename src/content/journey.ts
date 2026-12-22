@@ -3,6 +3,7 @@
  * tour, star map, progress gauge and scene never keep their own lists.
  */
 import { activeCategories, categoryPath, projectPath, projectsIn } from "./projects";
+import type { CategoryId } from "./types";
 
 export type StopScene = "home" | "planet" | "project" | "sun" | "blackhole";
 
@@ -17,6 +18,10 @@ export interface Stop {
   scene: StopScene;
   /** Depth in the star map (0 = top level). */
   depth: 0 | 1;
+  /** The planet this stop belongs to, for planet and project stops. */
+  category?: CategoryId;
+  /** The project slug, for project stops. */
+  project?: string;
 }
 
 export const HOME_KEY = "launch";
@@ -28,9 +33,9 @@ export function journey(): Stop[] {
     { key: HOME_KEY, label: "Mission Control", short: "Home", href: "/", scene: "home", depth: 0 },
   ];
   for (const c of activeCategories()) {
-    stops.push({ key: c.id, label: c.name, short: c.name, href: categoryPath(c.id), scene: "planet", depth: 0 });
+    stops.push({ key: c.id, label: c.name, short: c.name, href: categoryPath(c.id), scene: "planet", depth: 0, category: c.id });
     for (const p of projectsIn(c.id)) {
-      stops.push({ key: p.slug, label: p.title, short: p.title, href: projectPath(p), scene: "project", depth: 1 });
+      stops.push({ key: p.slug, label: p.title, short: p.title, href: projectPath(p), scene: "project", depth: 1, category: c.id, project: p.slug });
     }
   }
   stops.push({ key: SUN_KEY, label: "The sun · About Derrick", short: "Derrick", href: "/about/", scene: "sun", depth: 0 });
