@@ -27,7 +27,12 @@ for (const { key, href } of pages) {
   await page.goto(base + href);
   await page.waitForSelector("html[data-flight-ready]", { timeout: 30000 });
   await page.addStyleTag({ content: '[data-glass], [data-details], nav[aria-label="Cockpit"], #scroll-cue { visibility: hidden !important; } html { scrollbar-width: none; }' });
-  await page.waitForTimeout(7000);
+  // Arrived (after any wait in the clouds while the world's files load), then settled.
+  await page.waitForFunction((k) => Number(getComputedStyle(document.querySelector(`#${k} [data-glass]`)).opacity) > 0.9, key, { timeout: 90000 });
+  // A planet shows its real maps once its world's files are in.
+  await page.waitForLoadState("networkidle");
+  // Decoding and fading the maps in takes a few seconds more.
+  await page.waitForTimeout(6000);
   await page.screenshot({ path: `${out}${key}.jpg`, type: "jpeg", quality: 82 });
   console.log(key, href);
 }

@@ -9,7 +9,7 @@
 export type Layout = "desktop" | "upright" | "sideways";
 
 /** Self-contained: it is also inlined, as source, into the boot script. */
-export function chooseLayout(width: number, height: number): Layout {
+function chooseLayout(width: number, height: number): Layout {
   // Below this height the dashboard's keys would be too small to tap.
   if (width < height) return "upright";
   return height >= 560 ? "desktop" : "sideways";

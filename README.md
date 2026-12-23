@@ -45,9 +45,21 @@ Each project's screen shows a dated capture of its public page, in
   smooths it and drives the text, URL, launch and fly-to tweens. The 3D scene
   (`src/flight/FlightCanvas.tsx`) reads it every frame.
 - **Track and worlds.** `track.ts` turns stops into camera poses and legs. Each
-  planet's surface is one file in `src/flight/worlds/`, sharing the sky and fog
-  in `atmosphere.tsx` and the landmark behaviour in `Landmark.tsx`. A new
-  category needs its registry entries, one world file and its images.
+  planet's surface is one file in `src/flight/worlds/`, sharing the sky picture,
+  haze, ground textures and light in `atmosphere.tsx`, model repeating in
+  `models.tsx` and the landmark behaviour in `Landmark.tsx`. A new category
+  needs its registry entries, one world file, its images and its files in
+  `assets.json`.
+- **World files.** `src/flight/assets.json` is the one list of what each world
+  (and space: the sun, Milky Way and asteroids) loads, with the size budgets.
+  `node scripts/build-assets.mjs [world …]` builds every file in a phone and a
+  computer copy from `assets-src/` (KTX2 textures, simplified meshopt models,
+  a small HDR for light); it needs KTX-Software 4's `ktx` on `PATH`.
+  `src/flight/worlds/assets.ts` loads a world while the ship is at the stop
+  before it and, on phones, frees worlds the ship has left; until a world is
+  in, the controller holds the ship in its clouds (`holds.ts`). `npm test`
+  checks the budgets on the built site. Record new files in `ASSETS.md` and,
+  for CC BY ones, in the site's credits.
 - **Cockpit.** `src/flight/cockpit/`: the model, the live dashboard screens
   (destination, proof label and stage, speed, heading, system map), the glass
   and the star-map hologram. `definition.json` is its one description: the
@@ -59,20 +71,23 @@ Each project's screen shows a dated capture of its public page, in
 - **Dashboard controls.** `src/ui/controls.ts` lists them. A new control needs
   one entry there and one named position under `keys.at` in
   `definition.json`; the build adds its key, and the HTML, tab order and text
-  version follow. `src/flight/state.ts` holds the one screen `page` and where
-  the pilot looks (`look`). On phones a Dash key looks down, and the other
-  keys sit on the main screen as a grid.
+  version follow. `src/flight/state.ts` holds the one open `page`. On phones
+  (`src/ui/layout.ts` chooses the layout by size, upright or sideways) the view
+  sits above the stop's text, the same controls sit in a bar (Home, Star map,
+  Contact, Menu), and pages open as sheets with Close; Back closes a page first.
 - **Settings.** Motion follows the system's reduced-motion setting until the
   visitor changes it. Sound (`src/flight/sound.ts`) is off until turned on,
   is made in the browser (no audio files), and goes silent when the tab is
-  hidden. Both choices are remembered. Quality drops a level if frames drop;
-  touch devices start at the lowest level.
+  hidden. Both choices are remembered. Quality (`quality.ts`) moves down or up
+  a level with the frame rate, dropping effects before sharpness; phones start
+  one level down and load the phone copy of every file.
 - **Social images.** Each page's preview is its real cockpit view with its
   name set over it (`src/og/card.tsx`). After changing a world, rebuild, serve
-  `out/`, and run `node scripts/capture-social.mjs` to capture the views again.
-- **Cockpit model.** `scripts/build-cockpit.mjs` builds the two `.glb` files in
-  `public/models/` from `assets-src/`. Its CC BY 4.0 credit is in `ASSETS.md`
-  and under Credits on the site.
+  `out/`, and run `node scripts/capture-social.mjs <url>` to capture the views
+  again; it waits for each world's files before capturing.
+- **Cockpit model.** `scripts/build-cockpit.mjs` (or `build-assets.mjs cockpit`)
+  builds the two `.glb` files in `public/models/` from `assets-src/`. Its CC BY
+  4.0 credit is in `ASSETS.md` and under Credits on the site.
 
 ## Deploy
 

@@ -38,7 +38,7 @@ export function setWorldReady(world: string, isReady: boolean) {
   else ready.delete(world);
 }
 /** A world with no files is always ready. */
-export const worldReady = (world: CategoryId) => !(world in list.worlds) || ready.has(world);
+const worldReady = (world: CategoryId) => !(world in list.worlds) || ready.has(world);
 
 let last = 0;
 /** The flight position `f`, held in the clouds above any world not ready. */

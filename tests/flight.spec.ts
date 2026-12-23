@@ -360,6 +360,7 @@ test.describe("The flight", () => {
   for (const [name, viewport] of [
     ["upright 360×640", { width: 360, height: 640 }],
     ["upright 430×932", { width: 430, height: 932 }],
+    ["upright tablet 768×1024", { width: 768, height: 1024 }],
     ["sideways 844×390", { width: 844, height: 390 }],
   ] as const) {
     test(`phones, ${name}: the stop's text fits the ship screen, clear of the view and the bar`, async ({ page, isMobile }) => {
@@ -386,6 +387,25 @@ test.describe("The flight", () => {
       }
     });
   }
+
+  test("a small laptop, 1280×720: every stop's text stays on screen, clear of the dashboard keys, with no sideways scroll", async ({ page, isMobile }) => {
+    test.skip(isMobile, "The desktop cockpit");
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await launched(page);
+    for (const stop of STOPS) {
+      await page.goto(stop.href);
+      await flightReady(page);
+      await expect.poll(() => textOpacity(page, stop.key), ACROSS).toBeGreaterThan(0.9);
+      const box = await page.locator(`#${stop.key} [data-glass]`).evaluate((el) => el.getBoundingClientRect().toJSON());
+      const keys = await page.getByRole("navigation", { name: "Cockpit" }).evaluate((n) => n.getBoundingClientRect().toJSON());
+      expect(box.left, stop.key).toBeGreaterThanOrEqual(0);
+      expect(box.top, stop.key).toBeGreaterThanOrEqual(0);
+      expect(box.right, stop.key).toBeLessThanOrEqual(1280);
+      expect(box.bottom, `${stop.key} clear of the keys`).toBeLessThanOrEqual(keys.top + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), stop.key).toBeLessThanOrEqual(1280);
+    }
+  });
 
   test("phones: a world's files load before arrival, are freed once the ship leaves, and load again on return", async ({ page, isMobile }) => {
     test.skip(!isMobile, "Computers keep the worlds they load");
