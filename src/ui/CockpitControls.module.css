@@ -27,6 +27,8 @@
   pointer-events: none;
   /* Keeps the labels readable over the sunlit console. */
   background: linear-gradient(to top, rgb(2 4 8 / 0.85), rgb(2 4 8 / 0.6) 55%, transparent);
+  /* Part of the dashboard, so carried with the cockpit. */
+  transform: translate(var(--hud-x, 0px), var(--hud-y, 0px)) rotate(var(--hud-roll, 0rad));
 }
 
 .row {
@@ -112,8 +114,9 @@
 
   :global(html[data-flight="on"]) .row {
     display: grid;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(4, auto);
     justify-content: space-between;
+    column-gap: 0.5rem;
   }
 
   .spacer {
@@ -121,7 +124,18 @@
   }
 
   .control {
-    letter-spacing: 0.1em;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  /* Short labels on narrow screens; the full name is still read out. */
+  :global(html[data-flight="on"]) .wide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -158,5 +172,18 @@
     top: auto;
     bottom: 9rem;
     transform: none;
+  }
+}
+
+/* The narrowest phones: the lamps go, so four controls fit a row. Their state is in the words. */
+@media (max-width: 400px) {
+  :global(html[data-flight="on"]) .lamp {
+    display: none;
+  }
+}
+
+@media (max-width: 345px) {
+  :global(html[data-flight="on"]) .row {
+    grid-template-columns: repeat(3, auto);
   }
 }

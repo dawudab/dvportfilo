@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { BLACK_HOLE_KEY, HOME_KEY, SUN_KEY, journey, stopForLocation } from "@/content/journey";
 import { credits } from "@/content/site";
 import { getMotion, setMotion, subscribeMotion } from "@/flight/motion";
+import { getSound, resumeSound, setSound, subscribeSound } from "@/flight/sound";
 import { getShared, setShared, subscribeShared } from "@/flight/state";
 import { FlyLink } from "./FlyLink";
 import { ContactLines } from "./StopText";
@@ -13,13 +14,15 @@ import styles from "./CockpitControls.module.css";
 type Panel = "contact" | "credits" | null;
 
 /**
- * Home, About Derrick, Contact, Star map, Motion and Credits: real controls
+ * Home, About Derrick, Contact, Star map, Motion, Sound and Credits: real controls
  * set along the dashboard. In the text version they are the page's plain
  * navigation, with contact details and credits shown in full.
  */
 export function CockpitControls() {
   const [open, setOpen] = useState<Panel>(null);
   const motion = useSyncExternalStore(subscribeMotion, getMotion, () => "on");
+  const sound = useSyncExternalStore(subscribeSound, getSound, () => "off");
+  useEffect(resumeSound, []);
   const starMap = useSyncExternalStore(subscribeShared, () => getShared().starMap, () => false);
   const ids = { contact: useId(), credits: useId(), starMap: useId() };
   const starMapButton = useRef<HTMLButtonElement>(null);
@@ -39,7 +42,7 @@ export function CockpitControls() {
           </li>
           <li>
             <FlyLink stop={SUN_KEY} href="/about/" className={styles.control}>
-              <span className={styles.lamp} aria-hidden="true" /> About Derrick
+              <span className={styles.lamp} aria-hidden="true" /> About<span className={styles.wide}> Derrick</span>
             </FlyLink>
           </li>
           <li data-flight-only>
@@ -66,6 +69,11 @@ export function CockpitControls() {
           <li data-flight-only>
             <button type="button" className={styles.control} aria-pressed={motion === "on"} onClick={() => setMotion(motion === "on" ? "off" : "on")}>
               <span className={`${styles.lamp} ${motion === "on" ? styles.on : ""}`} aria-hidden="true" /> Motion {motion === "on" ? "on" : "off"}
+            </button>
+          </li>
+          <li data-flight-only>
+            <button type="button" className={styles.control} aria-pressed={sound === "on"} onClick={() => setSound(sound === "on" ? "off" : "on")}>
+              <span className={`${styles.lamp} ${sound === "on" ? styles.on : ""}`} aria-hidden="true" /> Sound {sound === "on" ? "on" : "off"}
             </button>
           </li>
           <li data-flight-only>

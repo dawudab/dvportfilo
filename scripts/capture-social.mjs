@@ -1,0 +1,34 @@
+/**
+ * Captures the 3D view at each stop for the social preview images, into
+ * src/og/scenes/<stop>.jpg. The page's text and controls are hidden: the
+ * images set their own. Run against a served build, in a visible Chrome so the
+ * real graphics card renders it:
+ *
+ *   npm run build && npx serve out -l 4173
+ *   node scripts/capture-social.mjs [http://localhost:4173]
+ */
+import { mkdirSync } from "node:fs";
+import { chromium } from "@playwright/test";
+
+const base = process.argv[2] ?? "http://localhost:4173";
+const out = new URL("../src/og/scenes/", import.meta.url).pathname;
+mkdirSync(out, { recursive: true });
+
+const browser = await chromium.launch({ channel: "chrome", headless: false });
+const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+await page.addInitScript(() => sessionStorage.setItem("dv-launched", "1"));
+
+// Every stop with a page of its own, read from the built home page.
+await page.goto(base + "/");
+const pages = await page.$$eval('nav[aria-label="Star map"] a[data-fly]', (links) =>
+  links.filter((a) => !a.getAttribute("href").includes("#")).map((a) => ({ key: a.dataset.fly, href: a.getAttribute("href") })),
+);
+for (const { key, href } of pages) {
+  await page.goto(base + href);
+  await page.waitForSelector("html[data-flight-ready]", { timeout: 30000 });
+  await page.addStyleTag({ content: '[data-glass], nav[aria-label="Cockpit"], #scroll-cue { visibility: hidden !important; }' });
+  await page.waitForTimeout(7000);
+  await page.screenshot({ path: `${out}${key}.jpg`, type: "jpeg", quality: 82 });
+  console.log(key, href);
+}
+await browser.close();

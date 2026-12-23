@@ -42,6 +42,8 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
+  /* Projected from the cockpit, so it moves with the cockpit as the ship turns. */
+  transform: translate(var(--hud-x, 0px), var(--hud-y, 0px)) rotate(var(--hud-roll, 0rad));
 }
 
 /* Before the controller takes over, show the page's own stop. */

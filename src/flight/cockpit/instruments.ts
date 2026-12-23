@@ -5,6 +5,8 @@ export type InstrumentReadout = {
   power: [number, number, number];
   status: string;
   destination: string;
+  /** The destination's proof label and stage, or its planet number. */
+  detail: string | null;
   stopNumber: number;
   stopCount: number;
   speed: { value: string; unit: string; fraction: number };
@@ -59,6 +61,12 @@ export function drawInstruments(canvas: HTMLCanvasElement, r: InstrumentReadout,
     ctx.fillRect(0, 0, w, h);
     draw(w, h);
     ctx.restore();
+  };
+
+  /** The largest size, up to `px`, at which a line fits the width. */
+  const fit = (s: string, width: number, px: number) => {
+    ctx.font = `700 ${px}px ${font}`;
+    return Math.min(px, Math.floor((px * width) / ctx.measureText(s).width));
   };
 
   const text = (s: string, x: number, y: number, px: number, alpha = 1, weight = 600, align: CanvasTextAlign = "left") => {
@@ -127,9 +135,9 @@ export function drawInstruments(canvas: HTMLCanvasElement, r: InstrumentReadout,
 
   // Center: where the ship is going.
   screen(SCREENS.center, r.power[1], (w, h) => {
-    text(r.status, w / 2, 62, 26, 0.7, 600, "center");
-    text(r.destination.toUpperCase(), w / 2, 140, 54, 1, 700, "center");
-    text(`STOP ${r.stopNumber} OF ${r.stopCount}`, w / 2, h - 30, 26, 0.7, 600, "center");
+    text(`${r.status} · ${r.stopNumber}/${r.stopCount}`, w / 2, 56, 24, 0.7, 600, "center");
+    text(r.destination.toUpperCase(), w / 2, 128, fit(r.destination.toUpperCase(), w - 40, 54), 1, 700, "center");
+    if (r.detail) text(r.detail.toUpperCase(), w / 2, h - 30, 26, 0.85, 600, "center");
   });
 }
 

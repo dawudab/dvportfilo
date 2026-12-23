@@ -50,3 +50,16 @@
   transform-origin: left;
   transition: transform 300ms ease;
 }
+
+/* The title faces the pilot square-on, without the sight's scale. */
+:global(html[data-flight="on"]) .block.block {
+  transform: none;
+}
+
+:global(html[data-flight="on"]) .block.block::before {
+  display: none;
+}
+
+:global(html[data-flight="on"]) .block.block::after {
+  display: none;
+}

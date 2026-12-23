@@ -15,8 +15,10 @@ export default async function Image({ params }: { params: Promise<{ category: st
   const { category, slug } = await params;
   const p = getProject(category, slug);
   return ogCard({
+    scene: slug,
     eyebrow: p ? `DV Labs · ${p.proofType}` : "DV Labs",
     title: p?.title ?? "DV Labs",
-    subtitle: p?.whatBuilt ?? "",
+    // A role is Derrick's part in someone else's product, so say that, not what it does.
+    subtitle: p?.role ? `Derrick’s role: ${p.role}` : (p?.whatBuilt ?? ""),
   });
 }

@@ -137,6 +137,8 @@ test.describe("The flight", () => {
   });
 
   test("choosing a destination adds history; back, forward and refresh restore the place", async ({ page }) => {
+    // Three flights across the whole route.
+    test.setTimeout(60000);
     await launched(page);
     await page.goto("/");
     await flightReady(page);
@@ -170,6 +172,32 @@ test.describe("The flight", () => {
     await page.getByRole("navigation", { name: "Cockpit" }).getByRole("link", { name: "Home" }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await expect.poll(() => textOpacity(page, "launch"), { timeout: 8000 }).toBeGreaterThan(0.9);
+  });
+
+  test("sound starts off, makes nothing until turned on, and is remembered", async ({ page }) => {
+    await page.addInitScript(() => {
+      const Real = window.AudioContext;
+      (window as unknown as { made: number }).made = 0;
+      window.AudioContext = class extends Real {
+        constructor(options?: AudioContextOptions) {
+          super(options);
+          (window as unknown as { made: number }).made++;
+        }
+      };
+    });
+    await launched(page);
+    await page.goto("/");
+    await flightReady(page);
+    const made = () => page.evaluate(() => (window as unknown as { made: number }).made);
+    const sound = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: /^Sound/ });
+    await expect(sound).toHaveAttribute("aria-pressed", "false");
+    expect(await made()).toBe(0);
+    await sound.click();
+    await expect(sound).toHaveAttribute("aria-pressed", "true");
+    expect(await made()).toBe(1);
+    await page.reload();
+    await flightReady(page);
+    await expect(sound).toHaveAttribute("aria-pressed", "true");
   });
 
   test("Contact shows email and Vega in place", async ({ page }) => {

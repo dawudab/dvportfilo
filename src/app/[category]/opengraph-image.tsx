@@ -15,6 +15,7 @@ export default async function Image({ params }: { params: Promise<{ category: st
   const { category } = await params;
   const c = activeCategories().find((x) => x.id === category);
   return ogCard({
+    scene: category,
     eyebrow: "DV Labs · Planet",
     title: c?.name ?? "DV Labs",
     subtitle: c?.purpose ?? "",

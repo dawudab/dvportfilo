@@ -8,6 +8,7 @@ export const dynamic = "force-static";
 
 export default function Image() {
   return ogCard({
+    scene: "launch",
     eyebrow: "DV Labs · Flight Deck",
     title: "Derrick Parker Jr., founder of DV Labs",
     subtitle: "Software, creative tools and interactive experiences. Start with a real project.",

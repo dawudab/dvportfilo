@@ -20,6 +20,8 @@ export interface Stop {
   category?: CategoryId;
   /** The project slug, for project stops. */
   project?: string;
+  /** A short line for the dashboard: the proof label and stage, or the planet's number. */
+  detail?: string;
 }
 
 export const HOME_KEY = "launch";
@@ -29,9 +31,10 @@ export const BLACK_HOLE_KEY = "black-hole";
 export function journey(): Stop[] {
   const stops: Stop[] = [{ key: HOME_KEY, label: "Home", href: "/", scene: "home" }];
   for (const c of activeCategories()) {
-    stops.push({ key: c.id, label: c.name, href: categoryPath(c.id), scene: "planet", category: c.id });
+    stops.push({ key: c.id, label: c.name, href: categoryPath(c.id), scene: "planet", category: c.id, detail: `Planet ${c.order}` });
     for (const p of projectsIn(c.id)) {
-      stops.push({ key: p.slug, label: p.title, href: projectPath(p), scene: "project", category: c.id, project: p.slug });
+      const detail = `${p.proofType} · ${p.stage}`;
+      stops.push({ key: p.slug, label: p.title, href: projectPath(p), scene: "project", category: c.id, project: p.slug, detail });
     }
   }
   stops.push({ key: SUN_KEY, label: "About Derrick", href: "/about/", scene: "sun" });

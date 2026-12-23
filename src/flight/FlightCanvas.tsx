@@ -16,6 +16,7 @@ import { SUN_POSITION, planetPosition, towardSun } from "./layout";
 import { setFlightMode } from "./mode";
 import { palette } from "./palette";
 import { setLoadProgress } from "./progress";
+import { updateSound } from "./sound";
 import { cockpitModel, lowerQuality, pickQuality, qualitySettings, type QualityLevel } from "./quality";
 import { Asteroids } from "./space/Asteroids";
 import { BlackHole } from "./space/BlackHole";
@@ -24,6 +25,7 @@ import { Planet } from "./space/Planet";
 import { Starfield } from "./space/Starfield";
 import { Sun } from "./space/Sun";
 import { flight, requestFly } from "./state";
+import { LAUNCH } from "./timing";
 import { buildTrack, createPose } from "./track";
 import { worlds } from "./worlds";
 import styles from "./FlightCanvas.module.css";
@@ -218,11 +220,12 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     const moving = flight.motion;
     track.pose(flight.f, pose);
 
-    // Which worlds to keep: only the current and the next.
-    const needed = spans.filter((s) => flight.f >= s.from && flight.f <= s.to).map((s) => s.category);
-    if (needed.join() !== mountedKey.current) {
+    // A world is built the first time the ship nears it, then kept (hidden while
+    // away), so later passes don't stall while its shaders compile again.
+    const needed = spans.filter((s) => flight.f >= s.from && flight.f <= s.to && !mounted.includes(s.category)).map((s) => s.category);
+    if (needed.length && needed.join() !== mountedKey.current) {
       mountedKey.current = needed.join();
-      setMounted(needed);
+      setMounted([...mounted, ...needed]);
     }
     if (space.current) space.current.visible = pose.scene === "space";
     for (const [category, group] of Object.entries(surfaces.current)) if (group) group.visible = pose.scene === category;
@@ -271,6 +274,15 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     ship.window.cloud = pose.cloud;
     ship.window.heat = moving ? pose.heat : 0;
     ship.window.tint = nearSun * 0.9;
+
+    const surface = pose.scene !== "space";
+    const launching = flight.launch >= 0 ? (flight.launch - LAUNCH.departAt + 0.6) / (LAUNCH.duration - LAUNCH.departAt) : -1;
+    updateSound({
+      engine: Math.min(1, flight.power * 0.3 + ship.speed / (surface ? 400 : 12000)),
+      rumble: launching > 0 && launching < 1 ? Math.sin(Math.PI * launching) : 0,
+      wind: Math.min(1, ship.window.cloud + ship.window.heat),
+      world: surface ? (pose.scene as CategoryId) : null,
+    });
     ship.dust.velocity.copy(ship.velocity);
     ship.dust.warm = nearSun;
     if (sunLight.current) {

@@ -11,6 +11,7 @@ import {
   MeshBasicMaterial,
   type MeshStandardMaterial,
   type Group,
+  type PerspectiveCamera,
   type PointLight,
   SRGBColorSpace,
 } from "three";
@@ -84,8 +85,20 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
   const lastDraw = useRef({ time: -1, key: "" });
   const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue("--font-text").trim() || "sans-serif", []);
 
+  const root = useMemo(() => document.documentElement.style, []);
+  const lastHud = useRef("");
   useFrame((state) => {
     const time = state.clock.elapsedTime;
+    // Text on the glass and the dashboard controls move with the cockpit, not the view.
+    const camera = state.camera as PerspectiveCamera;
+    const perRadian = state.size.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    const hud = [`${(-motion.lag.y * perRadian).toFixed(1)}px`, `${(-motion.lag.x * perRadian).toFixed(1)}px`, `${(-motion.lag.z).toFixed(4)}rad`];
+    if (hud.join() !== lastHud.current) {
+      lastHud.current = hud.join();
+      root.setProperty("--hud-x", hud[0]);
+      root.setProperty("--hud-y", hud[1]);
+      root.setProperty("--hud-roll", hud[2]);
+    }
     lamps.forEach((lamp) => (lamp.emissiveIntensity = 0.15 + flight.power * 0.85));
     if (group.current) {
       group.current.rotation.set(SEAT_PITCH + motion.lag.x, Math.PI + motion.lag.y, motion.lag.z);

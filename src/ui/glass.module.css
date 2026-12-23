@@ -100,6 +100,58 @@
   mask-image: radial-gradient(closest-side, #000 62%, transparent);
 }
 
+/*
+ * In flight the text is a heads-up display on the canopy: lit from within in
+ * DV mint, drawn in fine scan lines, and set back along the curve of the
+ * glass. A ruled scale runs down its left edge, as on a sight.
+ */
+:global(html[data-flight="on"]) .projected {
+  text-shadow:
+    0 0 10px rgb(156 232 221 / 0.35),
+    0 1px 2px rgb(0 0 0 / 0.9),
+    0 0 24px rgb(0 0 0 / 0.7);
+}
+
+/* Fine scan lines across the projection. */
+:global(html[data-flight="on"]) .projected::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(2 6 8 / 0.16) 2px 3px);
+}
+
+:global(html[data-flight="on"]) .projected .title {
+  color: #e9fbf8;
+}
+
+:global(html[data-flight="on"]) .projected::before {
+  content: "";
+  position: absolute;
+  top: 0.2rem;
+  bottom: 0.2rem;
+  left: -1.4rem;
+  width: 7px;
+  background:
+    linear-gradient(var(--mint), var(--mint)) left / 1px 100% no-repeat,
+    repeating-linear-gradient(to bottom, var(--mint) 0 1px, transparent 1px 12px) left / 4px 100% no-repeat,
+    repeating-linear-gradient(to bottom, var(--mint) 0 1px, transparent 1px 48px) left / 7px 100% no-repeat;
+  opacity: 0.55;
+}
+
+@media (min-width: 761px) {
+  :global(html[data-flight="on"]) .projected {
+    transform: perspective(1400px) rotateY(10deg);
+    transform-origin: left center;
+  }
+}
+
+@media (max-width: 760px) {
+  :global(html[data-flight="on"]) .projected::before {
+    left: -0.7rem;
+  }
+}
+
 /* The text version has no scene to darken. */
 :global(html:not([data-flight="on"])) .scrim {
   display: none;

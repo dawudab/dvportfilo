@@ -1,4 +1,4 @@
-# Netlify: static export. Not deployed yet; connect the GitHub repo when approved.
+# Netlify: static export, built from the GitHub repo on every push to main.
 [build]
   command = "npm run build"
   publish = "out"

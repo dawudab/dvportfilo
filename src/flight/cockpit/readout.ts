@@ -69,6 +69,7 @@ export function computeReadout(input: ReadoutInput): InstrumentReadout {
     power,
     status: p < 0.5 ? "STANDBY" : holding ? "HOLDING AT" : "DESTINATION",
     destination: p < 0.5 ? "SYSTEMS OFFLINE" : target.label,
+    detail: p < 0.5 ? null : (target.detail ?? null),
     stopNumber: stops.indexOf(target) + 1,
     stopCount: stops.length,
     speed: surface

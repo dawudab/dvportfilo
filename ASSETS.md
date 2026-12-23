@@ -54,3 +54,11 @@ None of these download anything. They are generated in the browser:
 | --- | --- | --- | --- |
 | Title `/` | 2.04 MB | 1.33 MB | 4 MB before the journey |
 | MPK stop, Client Systems world | 2.16 MB | 1.45 MB | 4 MB per world |
+
+## Sound
+
+All sound is synthesized in the browser with the Web Audio API (`src/flight/sound.ts`). There are no audio files to license.
+
+## Social preview images
+
+`src/og/scenes/*.jpg` are captures of this site's own 3D scene, one per page, taken with `scripts/capture-social.mjs`. They contain the cockpit model (credited above) and the project captures listed above.

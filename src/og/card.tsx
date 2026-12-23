@@ -1,92 +1,38 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-/** Social preview images (1200×630), generated at build time for every page. */
+/**
+ * Social preview images (1200×630), generated at build time for every page:
+ * the real view from the cockpit at that stop, captured by
+ * scripts/capture-social.mjs, with the page's name set over it.
+ */
 export const ogSize = { width: 1200, height: 630 };
 export const ogContentType = "image/png";
 
-export function ogCard({
-  eyebrow,
-  title,
-  subtitle,
-  warm = false,
-}: {
-  eyebrow: string;
-  title: string;
-  subtitle: string;
-  warm?: boolean;
-}) {
-  const sun = warm ? 300 : 120;
+export function ogCard({ scene, eyebrow, title, subtitle }: { scene: string; eyebrow: string; title: string; subtitle: string }) {
+  const image = readFileSync(join(process.cwd(), "src/og/scenes", `${scene}.jpg`)).toString("base64");
   return new ImageResponse(
     (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "flex-end",
-          padding: "64px 72px",
-          background: warm ? "#110f1d" : "#0b1020",
-          color: "#f1f5ff",
-          position: "relative",
-        }}
-      >
-        {/* The sun: the system's light source. */}
+      <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", color: "#f1f5ff" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- rendered to an image at build time, not a page */}
+        <img src={`data:image/jpeg;base64,${image}`} width={1200} height={630} alt="" style={{ position: "absolute", top: 0, left: 0 }} />
+        {/* The view behind the words darkens softly: no box. */}
         <div
           style={{
             position: "absolute",
-            right: warm ? 120 : 150,
-            top: warm ? 40 : 70,
-            width: sun * 2.4,
-            height: sun * 2.4,
-            borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(246,183,142,0.45) 0%, rgba(246,183,142,0) 65%)",
+            top: 0,
+            left: 0,
+            width: 1200,
+            height: 630,
             display: "flex",
+            backgroundImage: "linear-gradient(90deg, rgba(2,4,8,0.88) 0%, rgba(2,4,8,0.66) 40%, rgba(2,4,8,0) 62%)",
           }}
         />
-        <div
-          style={{
-            position: "absolute",
-            right: (warm ? 120 : 150) + sun * 0.7,
-            top: (warm ? 40 : 70) + sun * 0.7,
-            width: sun,
-            height: sun,
-            borderRadius: "50%",
-            background: "#fde1c6",
-            boxShadow: "0 0 0 8px #f6b78e",
-            display: "flex",
-          }}
-        />
-        {!warm && (
-          <div
-            style={{
-              position: "absolute",
-              right: 60,
-              bottom: -160,
-              width: 420,
-              height: 420,
-              borderRadius: "50%",
-              background: "#172a42",
-              boxShadow: "inset 40px 30px 0 0 #2a5164, 0 0 0 6px #0b1020, -4px -4px 0 6px #9ce8dd",
-              display: "flex",
-            }}
-          />
-        )}
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            background: "#141e32",
-            border: "6px solid #2d4059",
-            padding: "40px 48px",
-            maxWidth: 820,
-          }}
-        >
-          <div style={{ fontSize: 26, letterSpacing: 4, textTransform: "uppercase", color: warm ? "#f6b78e" : "#9ce8dd" }}>
-            {eyebrow}
-          </div>
-          <div style={{ fontSize: 68, fontWeight: 700, lineHeight: 1.1, marginTop: 16 }}>{title}</div>
-          <div style={{ fontSize: 30, color: "#b7c6d7", marginTop: 20, lineHeight: 1.35 }}>{subtitle}</div>
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 72px", maxWidth: 760, textShadow: "0 2px 14px rgba(0,0,0,0.95)" }}>
+          <div style={{ fontSize: 24, letterSpacing: 5, textTransform: "uppercase", color: "#9ce8dd" }}>{eyebrow}</div>
+          <div style={{ fontSize: 72, fontWeight: 600, lineHeight: 1.05, marginTop: 18 }}>{title}</div>
+          <div style={{ fontSize: 28, color: "#c9d6e2", marginTop: 22, lineHeight: 1.4 }}>{subtitle}</div>
         </div>
       </div>
     ),
