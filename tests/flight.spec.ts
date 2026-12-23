@@ -348,11 +348,21 @@ test.describe("Motion off", () => {
     await page.getByRole("link", { name: /Begin the journey/ }).click();
     await expect(page).toHaveURL(/\/client-systems\/$/);
     await expect.poll(() => textOpacity(page, "client-systems"), { timeout: 4000 }).toBe(1);
-    // Opening a page leans in at once: its text is full size a couple of frames later.
+    await ctx.close();
+  });
+
+  test("opening a page leans in at once", async ({ browser }) => {
+    const ctx = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto("/client-systems/");
+    await flightReady(page);
+    // Once the world has drawn (software rendering stalls while it first compiles).
+    await expect.poll(() => textOpacity(page, "client-systems"), ACROSS).toBe(1);
+    await page.waitForTimeout(2000);
     await page.getByRole("button", { name: "Contact" }).click();
     const link = page.getByRole("region", { name: "Contact" }).locator("a").first();
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    expect(await link.evaluate((a) => a.getBoundingClientRect().height)).toBeGreaterThan(16);
+    // Full size (about 36px here) within 300ms. With motion on, the lean takes about 0.6s to come this close.
+    await expect.poll(() => link.evaluate((a) => a.getBoundingClientRect().height), { timeout: 300, intervals: [50] }).toBeGreaterThan(34);
     await ctx.close();
   });
 

@@ -26,7 +26,7 @@ const pages = await page.$$eval('nav[aria-label="Star map"] a[data-fly]', (links
 for (const { key, href } of pages) {
   await page.goto(base + href);
   await page.waitForSelector("html[data-flight-ready]", { timeout: 30000 });
-  await page.addStyleTag({ content: '[data-glass], nav[aria-label="Cockpit"], #scroll-cue { visibility: hidden !important; }' });
+  await page.addStyleTag({ content: '[data-glass], [data-details], nav[aria-label="Cockpit"], #scroll-cue { visibility: hidden !important; } html { scrollbar-width: none; }' });
   await page.waitForTimeout(7000);
   await page.screenshot({ path: `${out}${key}.jpg`, type: "jpeg", quality: 82 });
   console.log(key, href);

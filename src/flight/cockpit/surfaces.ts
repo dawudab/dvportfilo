@@ -84,7 +84,7 @@ export function createSurfaces() {
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** The CSS matrix3d that maps a w×h box, from its top-left corner, onto four points. */
-export function quadMatrix([p0, p1, p2, p3]: Point[], w: number, h: number) {
+function quadMatrix([p0, p1, p2, p3]: Point[], w: number, h: number) {
   // The projective map from the unit square to the four points (Heckbert, 1989).
   const dx1 = p1[0] - p2[0], dx2 = p3[0] - p2[0], dx3 = p0[0] - p1[0] + p2[0] - p3[0];
   const dy1 = p1[1] - p2[1], dy2 = p3[1] - p2[1], dy3 = p0[1] - p1[1] + p2[1] - p3[1];

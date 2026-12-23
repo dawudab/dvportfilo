@@ -50,8 +50,18 @@ Each project's screen shows a dated capture of its public page, in
   category needs its registry entries, one world file and its images.
 - **Cockpit.** `src/flight/cockpit/`: the model, the live dashboard screens
   (destination, proof label and stage, speed, heading, system map), the glass
-  and the star-map hologram. Text for each stop is real HTML in `src/ui/`,
-  shown as a heads-up display on the canopy that moves with the cockpit.
+  and the star-map hologram. `definition.json` is its one description: the
+  eye, the lean toward the dashboard, the keys and the surfaces that carry
+  text. All text is real HTML in `src/ui/`, placed on those surfaces in true
+  perspective by `surfaces.ts`: each stop's text on the window glass, a label
+  on each dashboard key, and the main screen's pages (a stop's details,
+  Contact, Star map, Credits).
+- **Dashboard controls.** `src/ui/controls.ts` lists them. A new control needs
+  one entry there and one named position under `keys.at` in
+  `definition.json`; the build adds its key, and the HTML, tab order and text
+  version follow. `src/flight/state.ts` holds the one screen `page` and where
+  the pilot looks (`look`). On phones a Dash key looks down, and the other
+  keys sit on the main screen as a grid.
 - **Settings.** Motion follows the system's reduced-motion setting until the
   visitor changes it. Sound (`src/flight/sound.ts`) is off until turned on,
   is made in the browser (no audio files), and goes silent when the tab is
@@ -67,4 +77,4 @@ Each project's screen shows a dated capture of its public page, in
 ## Deploy
 
 `netlify.toml` builds with `npm run build` and publishes `out/`. Work happens on
-the `redesign-3d` branch; pushing to `main` updates the live site.
+a branch; pushing to `main` updates the live site.
