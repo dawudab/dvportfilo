@@ -32,13 +32,18 @@ export function Dashboard() {
   // details, which scrolling advances: they close as the ship leaves the stop.
   useEffect(() => {
     if (look !== "dash" || page === "flight") return;
-    const shown = page === "details" ? document.querySelector<HTMLElement>("[data-details][data-shown]") : document.getElementById(pageId(page));
-    const opener = page === "details" ? document.querySelector<HTMLElement>(`[aria-controls="${shown?.id}"]`) : keys.current[controls.find((c) => c.kind === "page" && c.page === page)!.id];
+    const shown =
+      page === "details" ? document.querySelector<HTMLElement>("[data-details][data-shown]") : page === "menu" ? keys.current[controls[0].id] : document.getElementById(pageId(page));
+    const opener =
+      page === "details"
+        ? document.querySelector<HTMLElement>(`[aria-controls="${shown?.id}"]`)
+        : keys.current[controls.find((c) => (c.kind === "page" && c.page === page) || (page === "menu" && c.kind === "look"))!.id];
     shown?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       closePage();
-      opener?.focus({ preventScroll: true });
+      // On portrait screens a key on the main screen goes with the menu: focus returns to Dash.
+      (opener?.checkVisibility({ visibilityProperty: true }) ? opener : keys.current.dash)?.focus({ preventScroll: true });
     };
     window.addEventListener("keydown", onKey);
     if (page !== "details") window.addEventListener("scroll", closePage, { passive: true });
@@ -50,12 +55,13 @@ export function Dashboard() {
 
   return (
     <>
-      <nav className={styles.dashboard} aria-label="Cockpit">
+      {/* On portrait screens, the keys but Dash show on the main screen while it shows the menu. */}
+      <nav className={styles.dashboard} aria-label="Cockpit" data-menu={page === "menu" || undefined}>
         <ul className={styles.keys}>
           {controls.map((control) => (
             <li
               key={control.id}
-              className={styles.key}
+              className={`${styles.key} ${control.kind === "look" ? styles.look : ""}`}
               data-flight-only={control.kind !== "fly" || undefined}
               data-surface={`key-${control.id}`}
               onPointerEnter={() => (flight.keys.lit = control.id)}
@@ -65,15 +71,17 @@ export function Dashboard() {
               onPointerDown={() => (flight.keys.pressed = control.id)}
               onPointerUp={() => (flight.keys.pressed = null)}
             >
-              <Key control={control} page={page} ref={(el) => void (keys.current[control.id] = el)} />
+              <Key control={control} page={page} look={look} ref={(el) => void (keys.current[control.id] = el)} />
             </li>
           ))}
         </ul>
       </nav>
-      <div className={styles.screen} data-surface="screen" data-open={(page !== "flight" && page !== "details") || undefined}>
+      <div className={styles.screen} data-surface="screen" data-open={(page !== "flight" && page !== "details" && page !== "menu") || undefined}>
         <section id={pageId("contact")} className={styles.page} tabIndex={-1} aria-label="Contact" hidden={page !== "contact"}>
-          <p className={glass.eyebrow}>Contact DV Labs</p>
-          <ContactLines />
+          <Pager>
+            <p className={glass.eyebrow}>Contact DV Labs</p>
+            <ContactLines />
+          </Pager>
         </section>
         <StarMap open={page === "starMap"} />
         <section id={pageId("credits")} className={styles.page} tabIndex={-1} aria-label="Credits" hidden={page !== "credits"}>
@@ -93,7 +101,7 @@ export function Dashboard() {
   );
 }
 
-function Key({ control, page, ref }: { control: Control; page: ScreenPage; ref: (el: HTMLElement | null) => void }) {
+function Key({ control, page, look, ref }: { control: Control; page: ScreenPage; look: "window" | "dash"; ref: (el: HTMLElement | null) => void }) {
   const motion = useSyncExternalStore(subscribeMotion, getMotion, () => "on");
   const sound = useSyncExternalStore(subscribeSound, getSound, () => "off");
   if (control.kind === "fly") {
@@ -110,6 +118,14 @@ function Key({ control, page, ref }: { control: Control; page: ScreenPage; ref: 
     const open = page === control.page;
     return (
       <button ref={ref} type="button" className={styles.label} aria-expanded={open} aria-controls={pageId(control.page)} onClick={() => (open ? closePage() : setShared({ page: control.page, look: "dash" }))}>
+        {control.label}
+      </button>
+    );
+  }
+  if (control.kind === "look") {
+    const down = look === "dash";
+    return (
+      <button ref={ref} type="button" className={styles.label} aria-expanded={down} onClick={() => (down ? closePage() : setShared({ page: "menu", look: "dash" }))}>
         {control.label}
       </button>
     );
@@ -132,16 +148,18 @@ function StarMap({ open }: { open: boolean }) {
   const here = open ? stopForLocation(location.pathname, location.hash, stops).key : null;
   return (
     <nav id={pageId("starMap")} className={styles.page} tabIndex={-1} aria-label="Star map" hidden={!open}>
-      <p className={glass.eyebrow}>Star map</p>
-      <ul className={styles.destinations}>
-        {stops.map((stop) => (
-          <li key={stop.key} className={stop.scene === "project" ? styles.landmark : undefined} data-flight-only={stop.key === BLACK_HOLE_KEY || undefined}>
-            <FlyLink stop={stop.key} href={stop.href} project={stop.project}>
-              <span aria-current={here === stop.key ? "location" : undefined}>{stop.label}</span>
-            </FlyLink>
-          </li>
-        ))}
-      </ul>
+      <Pager>
+        <p className={glass.eyebrow}>Star map</p>
+        <ul className={styles.destinations}>
+          {stops.map((stop) => (
+            <li key={stop.key} className={stop.scene === "project" ? styles.landmark : undefined} data-flight-only={stop.key === BLACK_HOLE_KEY || undefined}>
+              <FlyLink stop={stop.key} href={stop.href} project={stop.project}>
+                <span aria-current={here === stop.key ? "location" : undefined}>{stop.label}</span>
+              </FlyLink>
+            </li>
+          ))}
+        </ul>
+      </Pager>
     </nav>
   );
 }

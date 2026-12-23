@@ -20,8 +20,8 @@ export const flight = {
   keys: { lit: null as string | null, pressed: null as string | null },
 };
 
-/** What the dashboard's main screen shows: the flight's own page, or one opened by a key. */
-export type ScreenPage = "flight" | "details" | "contact" | "starMap" | "credits";
+/** What the dashboard's main screen shows: the flight's own page, a stop's details, one opened by a key, or (on portrait screens) the keys themselves. */
+export type ScreenPage = "flight" | "details" | "contact" | "starMap" | "credits" | "menu";
 
 type Shared = {
   /** The page on the main screen. */

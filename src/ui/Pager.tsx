@@ -27,8 +27,16 @@ export function Pager({ children }: { children: React.ReactNode }) {
   }, []);
 
   const page = Math.min(at, count - 1);
+  // Focus moving onto a link on another page turns to that page.
+  const follow = (e: React.FocusEvent<HTMLDivElement>) => {
+    const el = flow.current!;
+    if (!(e.target instanceof HTMLElement) || !el.contains(e.target)) return;
+    e.currentTarget.scrollLeft = 0;
+    const width = el.clientWidth + parseFloat(getComputedStyle(el).columnGap || "0");
+    if (width > 0) setAt(Math.floor(e.target.offsetLeft / width));
+  };
   return (
-    <div className={styles.pager}>
+    <div className={styles.pager} onFocus={follow}>
       <div ref={flow} className={styles.flow} style={{ "--at": page } as React.CSSProperties}>
         {children}
       </div>

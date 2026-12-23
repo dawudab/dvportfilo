@@ -5,7 +5,7 @@ import { useMemo, useRef, useSyncExternalStore } from "react";
 import { AdditiveBlending, BufferGeometry, Color, type Group, Line, LineBasicMaterial, MeshBasicMaterial, Vector3 } from "three";
 import { useDispose } from "../dispose";
 import { palette } from "../palette";
-import { getShared, subscribeShared } from "../state";
+import { flight, getShared, subscribeShared } from "../state";
 import type { systemMap } from "./readout";
 
 const RADIUS = 0.16;
@@ -41,11 +41,12 @@ export function Hologram({ map, ship }: { map: ReturnType<typeof systemMap>; shi
   useDispose(route, line, dot, sun);
 
   useFrame((state, delta) => {
-    grow.current += ((open ? 1 : 0) - grow.current) * Math.min(1, delta * 8);
+    // Motion off: it appears and goes at once.
+    grow.current += ((open ? 1 : 0) - grow.current) * (flight.motion ? Math.min(1, delta * 8) : 1);
     if (!group.current) return;
     group.current.visible = grow.current > 0.01;
     group.current.scale.setScalar(grow.current * SIZE);
-    group.current.rotation.y = state.clock.elapsedTime * 0.15;
+    if (flight.motion) group.current.rotation.y = state.clock.elapsedTime * 0.15;
     const s = ship();
     shipMarker.current?.position.set(s.x * RADIUS, 0.004, -s.y * RADIUS);
   });

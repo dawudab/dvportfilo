@@ -7,6 +7,7 @@
 }
 
 :global(html[data-flight="on"]) .flow {
+  position: relative;
   flex: 1;
   min-height: 0;
   columns: 1;
@@ -43,4 +44,23 @@
 
 .turn button:focus-visible {
   outline: 2px solid var(--mint);
+}
+
+/* Portrait screens: the main screen is short, so Back and Next stand at its side. */
+@media (max-aspect-ratio: 4/5) {
+  :global(html[data-flight="on"]) .pager {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  :global(html[data-flight="on"]) .flow {
+    height: 100%;
+  }
+
+  :global(html[data-flight="on"]) .turn {
+    flex-direction: column-reverse;
+    justify-content: center;
+    gap: 0;
+    margin: 0;
+  }
 }

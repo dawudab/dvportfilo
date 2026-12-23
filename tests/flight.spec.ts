@@ -27,8 +27,12 @@ async function flightReady(page: Page) {
   await expect(page.locator("html")).toHaveAttribute("data-flight-ready", "");
 }
 
-/** Phones reach the dashboard's keys by looking down at it, which comes in a later step. */
-const KEYS_ON_PHONES = "Phones reach the dashboard by looking down: not built yet";
+/** On phones the keys sit on the main screen, reached by looking down with Dash. */
+async function reachKeys(page: Page, isMobile: boolean) {
+  if (!isMobile) return;
+  await page.getByRole("button", { name: "Dash" }).click();
+  await expect(page.getByRole("navigation", { name: "Cockpit" }).getByRole("link", { name: "Home" })).toBeVisible();
+}
 
 /** The opacity the flight gives a stop's text. */
 function textOpacity(page: Page, key: string) {
@@ -149,14 +153,16 @@ test.describe("The flight", () => {
   });
 
   test("choosing a destination adds history; back, forward and refresh restore the place", async ({ page, isMobile }) => {
-    test.skip(isMobile, KEYS_ON_PHONES);
     // Three flights across the whole route.
     test.setTimeout(60000);
     await launched(page);
     await page.goto("/");
     await flightReady(page);
+    await reachKeys(page, isMobile);
     await page.getByRole("button", { name: "Star map" }).click();
-    await page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: "About Derrick" }).click();
+    // On a phone the map runs to several screen pages; choosing by keyboard turns to the right one.
+    await page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: "About Derrick" }).focus();
+    await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/about\/$/);
     await expect.poll(() => textOpacity(page, "derrick"), ACROSS).toBeGreaterThan(0.9);
     await page.goBack();
@@ -179,17 +185,16 @@ test.describe("The flight", () => {
   });
 
   test("Home is always available and flies home", async ({ page, isMobile }) => {
-    test.skip(isMobile, KEYS_ON_PHONES);
     await launched(page);
     await page.goto("/client-systems/");
     await flightReady(page);
+    await reachKeys(page, isMobile);
     await page.getByRole("navigation", { name: "Cockpit" }).getByRole("link", { name: "Home" }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await expect.poll(() => textOpacity(page, "launch"), { timeout: 8000 }).toBeGreaterThan(0.9);
   });
 
   test("sound starts off, makes nothing until turned on, and is remembered", async ({ page, isMobile }) => {
-    test.skip(isMobile, KEYS_ON_PHONES);
     await page.addInitScript(() => {
       const Real = window.AudioContext;
       (window as unknown as { made: number }).made = 0;
@@ -204,9 +209,10 @@ test.describe("The flight", () => {
     await page.goto("/");
     await flightReady(page);
     const made = () => page.evaluate(() => (window as unknown as { made: number }).made);
-    const sound = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: /^Sound/ });
+    const sound = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: /^Sound/, includeHidden: true });
     await expect(sound).toHaveAttribute("aria-pressed", "false");
     expect(await made()).toBe(0);
+    await reachKeys(page, isMobile);
     await sound.click();
     await expect(sound).toHaveAttribute("aria-pressed", "true");
     expect(await made()).toBe(1);
@@ -216,10 +222,11 @@ test.describe("The flight", () => {
   });
 
   test("Contact opens on the main screen, takes focus, and Escape hands it back", async ({ page, isMobile }) => {
-    test.skip(isMobile, KEYS_ON_PHONES);
     await page.goto("/");
     await flightReady(page);
-    const key = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Contact" });
+    await reachKeys(page, isMobile);
+    // On phones the open page takes the key's place on the screen.
+    const key = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Contact", includeHidden: true });
     await key.click();
     await expect(key).toHaveAttribute("aria-expanded", "true");
     const screen = page.getByRole("region", { name: "Contact" });
@@ -230,12 +237,13 @@ test.describe("The flight", () => {
     await expect.poll(() => screen.locator("a").first().evaluate((a) => a.getBoundingClientRect().height), { timeout: 4000 }).toBeGreaterThan(16);
     await page.keyboard.press("Escape");
     await expect(screen).toBeHidden();
-    await expect(key).toBeFocused();
+    // On phones the key went with the menu, so focus returns to Dash.
+    await expect(isMobile ? page.getByRole("button", { name: "Dash" }) : key).toBeFocused();
     await expect(key).toHaveAttribute("aria-expanded", "false");
   });
 
   test("pressing a page's key again closes it, and so does flying on", async ({ page, isMobile }) => {
-    test.skip(isMobile, KEYS_ON_PHONES);
+    test.skip(isMobile, "On phones the page replaces its key on the screen; Dash closes it (tested below)");
     await launched(page);
     await page.goto("/client-systems/");
     await flightReady(page);
@@ -251,8 +259,7 @@ test.describe("The flight", () => {
     await expect(screen).toBeHidden();
   });
 
-  test("arriving at a project, the main screen shows its details; Details leans in to read them", async ({ page, isMobile }) => {
-    test.skip(isMobile, KEYS_ON_PHONES);
+  test("arriving at a project, the main screen shows its details; Details leans in to read them", async ({ page }) => {
     await launched(page);
     await page.goto(MPK_PATH);
     await flightReady(page);
@@ -273,7 +280,7 @@ test.describe("The flight", () => {
   });
 
   test("the keys sit on the dashboard, below the window, in their order", async ({ page, isMobile }) => {
-    test.skip(isMobile, KEYS_ON_PHONES);
+    test.skip(isMobile, "Phones: see the Dash tests");
     await page.goto("/");
     await flightReady(page);
     const items = page.getByRole("navigation", { name: "Cockpit" }).getByRole("listitem");
@@ -287,6 +294,38 @@ test.describe("The flight", () => {
       expect(box.height).toBeGreaterThanOrEqual(12);
       if (i) expect(box.left).toBeGreaterThan(boxes[i - 1].right - 1);
     }
+  });
+
+  test("phones: Dash looks down at the keys, every one 44px or more; Dash again or scrolling looks back up", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop has no Dash key");
+    await launched(page);
+    await page.goto("/client-systems/");
+    await flightReady(page);
+    const dash = page.getByRole("button", { name: "Dash" });
+    const nav = page.getByRole("navigation", { name: "Cockpit" });
+    // At rest only Dash can be reached.
+    await expect(nav.getByRole("link", { name: "Home" })).toBeHidden();
+    await expect.poll(() => dash.evaluate((b) => b.getBoundingClientRect().height), ACROSS).toBeGreaterThan(0);
+    await dash.click();
+    await expect(dash).toHaveAttribute("aria-expanded", "true");
+    await expect(nav.getByRole("link", { name: "Home" })).toBeFocused();
+    // Measured looking down, once the lean has settled.
+    const sizes = () => nav.getByRole("listitem").filter({ hasNot: dash }).evaluateAll((all) => all.map((li) => li.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)));
+    await expect.poll(async () => Math.min(...(await sizes())), ACROSS).toBeGreaterThanOrEqual(44);
+    // Dash's own touch area reaches past its small face.
+    const touch = await dash.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      const s = getComputedStyle(b, "::before");
+      return r.height - parseFloat(s.top) - parseFloat(s.bottom);
+    });
+    expect(touch).toBeGreaterThanOrEqual(44);
+    await dash.click();
+    await expect(nav.getByRole("link", { name: "Home" })).toBeHidden();
+    await dash.click();
+    await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
+    await page.mouse.wheel(0, 600);
+    await expect(nav.getByRole("link", { name: "Home" })).toBeHidden();
+    await expect(dash).toHaveAttribute("aria-expanded", "false");
   });
 
   test("only approved projects are published", async ({ page }) => {
@@ -309,13 +348,18 @@ test.describe("Motion off", () => {
     await page.getByRole("link", { name: /Begin the journey/ }).click();
     await expect(page).toHaveURL(/\/client-systems\/$/);
     await expect.poll(() => textOpacity(page, "client-systems"), { timeout: 4000 }).toBe(1);
+    // Opening a page leans in at once: its text is full size a couple of frames later.
+    await page.getByRole("button", { name: "Contact" }).click();
+    const link = page.getByRole("region", { name: "Contact" }).locator("a").first();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await link.evaluate((a) => a.getBoundingClientRect().height)).toBeGreaterThan(16);
     await ctx.close();
   });
 
   test("the Motion control switches it and the choice is remembered", async ({ page, isMobile }) => {
-    test.skip(isMobile, KEYS_ON_PHONES);
     await page.goto("/");
     await flightReady(page);
+    await reachKeys(page, isMobile);
     await page.getByRole("button", { name: /Motion/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
     await page.reload();

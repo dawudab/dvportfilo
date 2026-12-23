@@ -116,11 +116,14 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
     lamps.forEach((lamp) => (lamp.emissiveIntensity = 0.15 + flight.power * 0.85));
     // Keys: backlit with the ship's power, bright when lit, pressed in while held or latched on.
     // At launch they wake one after another, left to right, with the sweep of light.
-    const { page } = getShared();
+    const { page, look } = getShared();
     const ease = flight.motion ? 1 - Math.exp(-14 * Math.min(delta, 0.1)) : 1;
     keys.forEach((key, i) => {
       const control = controls.find((c) => c.id === key.name);
-      const on = (control?.kind === "page" && control.page === page) || (control?.kind === "switch" && (control.setting === "motion" ? getMotion() : getSound()) === "on");
+      const on =
+        (control?.kind === "page" && control.page === page) ||
+        (control?.kind === "switch" && (control.setting === "motion" ? getMotion() : getSound()) === "on") ||
+        (control?.kind === "look" && look === "dash");
       const glow = flight.keys.lit === key.name ? 1 : on ? 0.7 : 0.12;
       const wake = flight.launch >= 0 ? flight.launch - KEY_WAKE.start - i * KEY_WAKE.step : 1;
       const flash = wake > 0 && wake < KEY_WAKE.flash ? Math.sin((Math.PI * wake) / KEY_WAKE.flash) : 0;
@@ -128,10 +131,12 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
       key.travel += ((flight.keys.pressed === key.name || on ? 1 : 0) - key.travel) * ease;
       key.material.emissiveIntensity = key.glow * 0.6;
       key.mesh.position.z = key.rest + key.travel * KEY_TRAVEL;
+      // The Dash key is for portrait screens only.
+      key.mesh.visible = tall || control?.kind !== "look";
     });
     // Leaning toward the main screen: the cockpit stays put while the view moves (see FlightCanvas).
     if (lean.current && leanMove.current) {
-      const { pitch, move } = definition.lean;
+      const { pitch, move } = definition.lean[tall ? "tall" : "wide"];
       lean.current.rotation.x = pitch * motion.lean;
       leanMove.current.position.set(-move[0] * motion.lean, -move[1] * motion.lean, -move[2] * motion.lean);
     }
@@ -140,7 +145,7 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
       group.current.scale.set(1 - motion.stretch * 0.15, 1 - motion.stretch * 0.1, 1 + motion.stretch * 1.4);
     }
     // Text on the glass sits on the canopy's surfaces.
-    surfaces(model, state.camera as PerspectiveCamera, state.size.width, state.size.height, tall);
+    surfaces(model, state.camera as PerspectiveCamera, state.size.width, state.size.height, tall, motion.lean);
     // At launch, a band of light sweeps across the dashboard as the systems come on.
     if (sweep.current) {
       const s = flight.launch >= 0 ? (flight.launch - 0.8) / 1.0 : -1;

@@ -265,11 +265,11 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       camera.rotateY(-ship.lookX * 0.06 + Math.sin(t * 0.13) * 0.004 + (Math.random() - 0.5) * shake);
       camera.rotateX(-ship.lookY * 0.035 + Math.sin(t * 0.17) * 0.003 + (Math.random() - 0.5) * shake);
     }
-    // Looking at the dashboard leans the pilot toward its main screen, on landscape screens.
-    const leanTo = size.width >= size.height && getShared().look === "dash" ? 1 : 0;
+    // Looking at the dashboard leans the pilot toward its main screen.
+    const leanTo = getShared().look === "dash" ? 1 : 0;
     ship.cockpit.lean = moving ? damp(ship.cockpit.lean, leanTo, 5, dt) : leanTo;
     if (ship.cockpit.lean > 0.001) {
-      const { pitch, move } = definition.lean;
+      const { pitch, move } = definition.lean[tall ? "tall" : "wide"];
       camera.translateX(move[0] * ship.cockpit.lean);
       camera.translateY(move[1] * ship.cockpit.lean);
       camera.translateZ(move[2] * ship.cockpit.lean);

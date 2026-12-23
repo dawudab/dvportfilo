@@ -8,11 +8,23 @@ type Surface = { wide: Corners; tall: Corners; box?: number[] };
 /** Every surface by name: the glass and the main screen from definition.json, and each key's face. */
 const SURFACES: Record<string, Surface> = (() => {
   const { window, title, screen } = definition.surfaces;
-  const { y, z, depth, at } = definition.keys;
+  const { y, z, depth, at, screenGrid } = definition.keys;
   const face = z - depth;
+  const onLip = (x: number, width: number) => [[x + width / 2, y[1], face], [x - width / 2, y[1], face], [x - width / 2, y[0], face], [x + width / 2, y[0], face]];
+  // Portrait screens: every key but "dash" is a cell of a grid on the main screen.
+  const gridded = Object.keys(at).filter((name) => name !== "dash");
+  const rows = Math.ceil(gridded.length / screenGrid);
+  const [tl, tr, br, bl] = screen.tall;
+  const at2 = (u: number, v: number) => tl.map((_, k) => (tl[k] + (tr[k] - tl[k]) * u) * (1 - v) + (bl[k] + (br[k] - bl[k]) * u) * v);
+  const cell = (i: number) => {
+    const [c, r] = [i % screenGrid, Math.floor(i / screenGrid)];
+    const [u0, u1] = [0.04 + (c * 0.92) / screenGrid + 0.01, 0.04 + ((c + 1) * 0.92) / screenGrid - 0.01];
+    const [v0, v1] = [0.06 + (r * 0.88) / rows + 0.02, 0.06 + ((r + 1) * 0.88) / rows - 0.02];
+    return [at2(u0, v0), at2(u1, v0), at2(u1, v1), at2(u0, v1)];
+  };
   const keys = Object.entries(at).map(([name, [x, width]]) => {
-    const corners = [[x + width / 2, y[1], face], [x - width / 2, y[1], face], [x - width / 2, y[0], face], [x + width / 2, y[0], face]];
-    return [`key-${name}`, { wide: corners, tall: corners }] as const;
+    const i = gridded.indexOf(name);
+    return [`key-${name}`, { wide: onLip(x, width), tall: i < 0 ? onLip(x, width) : cell(i) }] as const;
   });
   return { window, title, screen, ...Object.fromEntries(keys) };
 })();
@@ -21,8 +33,9 @@ const SURFACES: Record<string, Surface> = (() => {
  * Places page text on the cockpit's surfaces. Each frame, every surface's
  * four corners are projected to the screen, and each element marked
  * `data-surface="<name>"` gets a CSS matrix3d that maps it onto them. The
- * element's size is the surface's own `box` when it has one; otherwise it
- * follows the surface's size on screen, so text keeps its CSS size.
+ * element's size is the surface's own `box` on landscape screens when it has
+ * one; otherwise it follows the surface's size on screen, as seen at rest or
+ * fully leaned in, so text keeps its CSS size.
  */
 export function createSurfaces() {
   const last: Record<string, string> = {};
@@ -31,10 +44,13 @@ export function createSurfaces() {
   let sizedFor = "";
   let elements: Record<string, HTMLElement[]> = {};
 
-  return (model: Object3D, camera: PerspectiveCamera, width: number, height: number, tall: boolean) => {
+  let leaned = false;
+
+  return (model: Object3D, camera: PerspectiveCamera, width: number, height: number, tall: boolean, lean: number) => {
     model.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
-    const view = `${width}x${height}x${Math.round(camera.fov)}`;
+    if (lean > 0.99 || lean < 0.01) leaned = lean > 0.5;
+    const view = `${width}x${height}x${Math.round(camera.fov)}x${leaned}`;
     const resized = sizedFor !== view;
     if (resized) {
       sizedFor = view;
@@ -50,7 +66,7 @@ export function createSurfaces() {
       });
       // Sized again only when the view changes, so text doesn't reflow as the cockpit moves.
       if (resized) {
-        const [w, h] = surface.box ?? [(distance(quad[0], quad[1]) + distance(quad[3], quad[2])) / 2, (distance(quad[0], quad[3]) + distance(quad[1], quad[2])) / 2];
+        const [w, h] = (!tall && surface.box) || [(distance(quad[0], quad[1]) + distance(quad[3], quad[2])) / 2, (distance(quad[0], quad[3]) + distance(quad[1], quad[2])) / 2];
         size[name] = [Math.round(w), Math.round(h)];
         for (const el of targets) {
           el.style.width = `${size[name][0]}px`;

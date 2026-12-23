@@ -119,6 +119,11 @@
   outline-offset: 1px;
 }
 
+/* The Dash key: portrait screens only (below). */
+:global(html[data-flight="on"]) .look {
+  display: none;
+}
+
 /* The main screen: one page at a time, in a fixed box scaled onto the screen. */
 :global(html[data-flight="on"]) .screen {
   position: fixed;
@@ -165,4 +170,55 @@
 :global(html[data-flight="on"]) .line {
   font-size: 18px;
   line-height: 1.4;
+}
+
+/*
+ * Portrait screens: the Dash key looks down, its touch area reaching past its
+ * small face, and the other keys and the pages share the main screen.
+ */
+@media (max-aspect-ratio: 4/5) {
+  :global(html[data-flight="on"]) .look {
+    display: flex;
+  }
+
+  :global(html[data-flight="on"]) .look .label::before {
+    content: "";
+    position: absolute;
+    inset: -19px -10px;
+  }
+
+  :global(html[data-flight="on"]) .look .label {
+    position: relative;
+  }
+
+  /* The other keys sit on the main screen, shown while it shows the menu. */
+  :global(html[data-flight="on"]) .dashboard:not([data-menu]) .key:not(.look) {
+    visibility: hidden;
+  }
+
+  :global(html[data-flight="on"]) .key:not(.look) .label {
+    min-width: 0;
+    padding: 0 4px;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+    line-height: 1.25;
+    white-space: normal;
+    text-align: center;
+    border: 1px solid rgb(156 232 221 / 0.35);
+  }
+
+  :global(html[data-flight="on"]) .page {
+    padding: 10px 14px;
+    font-size: 16px;
+  }
+
+  :global(html[data-flight="on"]) .destinations {
+    columns: auto;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  :global(html[data-flight="on"]) .line {
+    font-size: 16px;
+  }
 }
