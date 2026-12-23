@@ -9,14 +9,17 @@ import { getShared, subscribeShared } from "../state";
 import type { systemMap } from "./readout";
 
 const RADIUS = 0.16;
+/** Shrunk to fit between the main screen and the canopy frame, tilted toward the leaning pilot. */
+const SIZE = 0.75;
 
 /**
  * The star map's hologram: the dashboard's system map, lifted into a small
- * glowing model of the system above the console. Decorative: the
- * destinations themselves are links on the glass.
+ * glowing model of the system that rises above the dashboard while the pilot
+ * leans in to the map. Decorative: the destinations themselves are links on
+ * the main screen.
  */
 export function Hologram({ map, ship }: { map: ReturnType<typeof systemMap>; ship: () => { x: number; y: number } }) {
-  const open = useSyncExternalStore(subscribeShared, () => getShared().starMap, () => false);
+  const open = useSyncExternalStore(subscribeShared, () => getShared().page === "starMap", () => false);
   const group = useRef<Group>(null);
   const shipMarker = useRef<Group>(null);
   const grow = useRef(0);
@@ -41,14 +44,14 @@ export function Hologram({ map, ship }: { map: ReturnType<typeof systemMap>; shi
     grow.current += ((open ? 1 : 0) - grow.current) * Math.min(1, delta * 8);
     if (!group.current) return;
     group.current.visible = grow.current > 0.01;
-    group.current.scale.setScalar(grow.current);
+    group.current.scale.setScalar(grow.current * SIZE);
     group.current.rotation.y = state.clock.elapsedTime * 0.15;
     const s = ship();
     shipMarker.current?.position.set(s.x * RADIUS, 0.004, -s.y * RADIUS);
   });
 
   return (
-    <group ref={group} position={[0, -0.16, -0.72]} rotation-x={0.5} visible={false}>
+    <group ref={group} position={[0, 0.28, -0.8]} rotation-x={0.95} visible={false}>
       <primitive object={path} />
       {map.points.map((p, i) => (
         <mesh key={i} position={[p.x * RADIUS, 0, -p.y * RADIUS]} material={p.kind === "sun" ? sun : dot}>

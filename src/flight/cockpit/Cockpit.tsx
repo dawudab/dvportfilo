@@ -16,9 +16,14 @@ import {
   SRGBColorSpace,
 } from "three";
 import { palette } from "../palette";
+import definition from "./definition.json";
 import { createCanopyGlass } from "./glass";
-import { flight } from "../state";
+import { flight, getShared } from "../state";
+import { getMotion } from "../motion";
+import { getSound } from "../sound";
+import { controls } from "@/ui/controls";
 import { createInstrumentCanvas, drawInstruments } from "./instruments";
+import { createSurfaces } from "./surfaces";
 import { computeReadout, type ReadoutInput } from "./readout";
 
 /**
@@ -27,23 +32,32 @@ import { computeReadout, type ReadoutInput } from "./readout";
  * The model's nose points down +z; a camera looks down -z, so the model is
  * turned half around and placed with the pilot's eye at the camera.
  */
-const PILOT_EYE = [0, 3.12, -1.7] as const;
+const PILOT_EYE = definition.eye;
 /** On tall screens the pilot sits higher, so the console takes less of the view. */
-const TALL_SCREEN_LIFT = 0.1;
+const TALL_SCREEN_LIFT = definition.tallScreenLift;
 /** The pilot looks slightly down into the dashboard, so its screens stay in view. */
 const SEAT_PITCH = 0.05;
 
 /** How often the dashboard screens redraw, in seconds. */
 const REDRAW = 0.1;
 
-/** How the cockpit moves against the camera: it lags a turn slightly, and stretches in the black hole's pull. */
-export type CockpitMotion = { lag: { x: number; y: number; z: number }; stretch: number };
+/**
+ * How the cockpit moves against the camera: it lags a turn slightly, stretches
+ * in the black hole's pull, and stays put while the pilot leans toward the
+ * main screen (0..1).
+ */
+export type CockpitMotion = { lag: { x: number; y: number; z: number }; stretch: number; lean: number };
+
+/** How far a key travels when pressed, or latched on, in meters. */
+const KEY_TRAVEL = 0.0025;
+/** At launch: seconds until the first key lights, between keys, and each key's flash. */
+const KEY_WAKE = { start: 0.8, step: 0.12, flash: 0.4 };
 
 export function Cockpit({ url, readout, motion }: { url: string; readout: () => Omit<ReadoutInput, "launch" | "power" | "f" | "velocity">; motion: CockpitMotion }) {
   const { scene } = useGLTF(url);
   const tall = useThree((s) => s.size.width / s.size.height < 0.8);
 
-  const { model, screenTexture, lamps } = useMemo(() => {
+  const { model, screenTexture, lamps, keys } = useMemo(() => {
     const model = scene.clone(true);
     const canvas = createInstrumentCanvas();
     const screenTexture = new CanvasTexture(canvas);
@@ -55,7 +69,7 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
       const material = mesh.material as Material & Partial<MeshStandardMaterial>;
-      if (material.name === "displ") {
+      if (material.name === definition.screens.material) {
         mesh.material = new MeshBasicMaterial({ map: screenTexture, toneMapped: false });
       } else if (material.name === "glass") {
         mesh.material = createCanopyGlass();
@@ -77,7 +91,16 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
         lamps.push(lamp);
       }
     });
-    return { model, screenTexture, lamps };
+    // The dashboard's keys: each with its own backlight, keyed by control name.
+    const keys = Object.keys(definition.keys.at).flatMap((name) => {
+      const mesh = model.getObjectByName(`key-${name}`) as Mesh | undefined;
+      if (!mesh?.isMesh) return [];
+      const material = (mesh.material as MeshStandardMaterial).clone();
+      material.emissive = new Color(palette.mint);
+      mesh.material = material;
+      return [{ name, mesh, material, rest: mesh.position.z, glow: 0, travel: 0 }];
+    });
+    return { model, screenTexture, lamps, keys };
   }, [scene]);
 
   const group = useRef<Group>(null);
@@ -85,34 +108,50 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
   const lastDraw = useRef({ time: -1, key: "" });
   const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue("--font-text").trim() || "sans-serif", []);
 
-  const root = useMemo(() => document.documentElement.style, []);
-  const lastHud = useRef("");
-  useFrame((state) => {
+  const surfaces = useMemo(() => createSurfaces(), []);
+  const lean = useRef<Group>(null);
+  const leanMove = useRef<Group>(null);
+  useFrame((state, delta) => {
     const time = state.clock.elapsedTime;
-    // Text on the glass and the dashboard controls move with the cockpit, not the view.
-    const camera = state.camera as PerspectiveCamera;
-    const perRadian = state.size.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    const hud = [`${(-motion.lag.y * perRadian).toFixed(1)}px`, `${(-motion.lag.x * perRadian).toFixed(1)}px`, `${(-motion.lag.z).toFixed(4)}rad`];
-    if (hud.join() !== lastHud.current) {
-      lastHud.current = hud.join();
-      root.setProperty("--hud-x", hud[0]);
-      root.setProperty("--hud-y", hud[1]);
-      root.setProperty("--hud-roll", hud[2]);
-    }
     lamps.forEach((lamp) => (lamp.emissiveIntensity = 0.15 + flight.power * 0.85));
+    // Keys: backlit with the ship's power, bright when lit, pressed in while held or latched on.
+    // At launch they wake one after another, left to right, with the sweep of light.
+    const { page } = getShared();
+    const ease = flight.motion ? 1 - Math.exp(-14 * Math.min(delta, 0.1)) : 1;
+    keys.forEach((key, i) => {
+      const control = controls.find((c) => c.id === key.name);
+      const on = (control?.kind === "page" && control.page === page) || (control?.kind === "switch" && (control.setting === "motion" ? getMotion() : getSound()) === "on");
+      const glow = flight.keys.lit === key.name ? 1 : on ? 0.7 : 0.12;
+      const wake = flight.launch >= 0 ? flight.launch - KEY_WAKE.start - i * KEY_WAKE.step : 1;
+      const flash = wake > 0 && wake < KEY_WAKE.flash ? Math.sin((Math.PI * wake) / KEY_WAKE.flash) : 0;
+      key.glow += (Math.max(glow * (wake < 0 ? 0.15 : flight.power), flash) - key.glow) * ease;
+      key.travel += ((flight.keys.pressed === key.name || on ? 1 : 0) - key.travel) * ease;
+      key.material.emissiveIntensity = key.glow * 0.6;
+      key.mesh.position.z = key.rest + key.travel * KEY_TRAVEL;
+    });
+    // Leaning toward the main screen: the cockpit stays put while the view moves (see FlightCanvas).
+    if (lean.current && leanMove.current) {
+      const { pitch, move } = definition.lean;
+      lean.current.rotation.x = pitch * motion.lean;
+      leanMove.current.position.set(-move[0] * motion.lean, -move[1] * motion.lean, -move[2] * motion.lean);
+    }
     if (group.current) {
       group.current.rotation.set(SEAT_PITCH + motion.lag.x, Math.PI + motion.lag.y, motion.lag.z);
       group.current.scale.set(1 - motion.stretch * 0.15, 1 - motion.stretch * 0.1, 1 + motion.stretch * 1.4);
     }
+    // Text on the glass sits on the canopy's surfaces.
+    surfaces(model, state.camera as PerspectiveCamera, state.size.width, state.size.height, tall);
     // At launch, a band of light sweeps across the dashboard as the systems come on.
     if (sweep.current) {
       const s = flight.launch >= 0 ? (flight.launch - 0.8) / 1.0 : -1;
       sweep.current.visible = s > 0 && s < 1;
-      sweep.current.position.x = -0.8 + 1.6 * s;
+      sweep.current.position.x = -0.6 + 1.2 * s;
       sweep.current.intensity = Math.sin(Math.PI * Math.min(Math.max(s, 0), 1)) * 2.5;
     }
     if (time - lastDraw.current.time < REDRAW) return;
     const r = computeReadout({ ...readout(), f: flight.f, velocity: flight.velocity, launch: flight.launch, power: flight.power });
+    // A page opened on the main screen replaces its flight page.
+    if (getShared().page !== "flight") r.power[1] = 0;
     const key = JSON.stringify(r);
     if (key === lastDraw.current.key) return;
     lastDraw.current = { time, key };
@@ -122,10 +161,16 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
 
   return (
     <>
-      <group ref={group} rotation={[SEAT_PITCH, Math.PI, 0]}>
-        <primitive object={model} position={[-PILOT_EYE[0], -PILOT_EYE[1] - (tall ? TALL_SCREEN_LIFT : 0), -PILOT_EYE[2]]} />
+      <group ref={lean}>
+        <group ref={leanMove}>
+          <group ref={group} rotation={[SEAT_PITCH, Math.PI, 0]}>
+            <primitive object={model} position={[-PILOT_EYE[0], -PILOT_EYE[1] - (tall ? TALL_SCREEN_LIFT : 0), -PILOT_EYE[2]]} />
+          </group>
+        </group>
       </group>
-      <pointLight ref={sweep} position={[0, -0.42, -0.75]} color={palette.mint} distance={1.2} visible={false} />
+      {/* The cabin light: a soft lamp above the pilot, so the dashboard reads in deep space. */}
+      <pointLight position={[0, 0.25, 0.05]} color="#ffe6cc" intensity={0.9} distance={1.6} decay={2} />
+      <pointLight ref={sweep} position={[0, -0.12, -0.4]} color={palette.mint} distance={0.8} visible={false} />
     </>
   );
 }

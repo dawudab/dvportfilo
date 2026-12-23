@@ -15,6 +15,13 @@
   padding: clamp(3rem, 10vh, 6rem) 0 2rem;
 }
 
+.details {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding-bottom: 2rem;
+  outline: none;
+}
+
 .cue,
 .fade {
   display: none;
@@ -31,19 +38,63 @@
 }
 
 :global(html[data-flight="on"]) .glass {
+  /* Pinned to the canopy's window surface by cockpit/surfaces.ts: it moves and tilts with the glass. Until then, here. */
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: 2;
+  width: min(36rem, 86vw);
+  height: 60vh;
   max-width: none;
   margin: 0;
+  padding: 0;
   display: flex;
   align-items: center;
-  padding: 5rem clamp(1.5rem, 6vw, 7rem) 9rem;
+  transform-origin: 0 0;
+  transform: translate(6vw, 20vh);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  /* Projected from the cockpit, so it moves with the cockpit as the ship turns. */
-  transform: translate(var(--hud-x, 0px), var(--hud-y, 0px)) rotate(var(--hud-roll, 0rad));
+}
+
+/* The details sit on the main screen; the controller shows the ship's stop's while the screen rests on them. */
+:global(html[data-flight="on"]) .details {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  max-width: none;
+  margin: 0;
+  padding: 24px 36px;
+  transform-origin: 0 0;
+  transform: scale(0);
+  overflow: hidden;
+  font-size: 18px;
+  color: var(--glass-text);
+  text-shadow: 0 0 8px rgb(156 232 221 / 0.3);
+  visibility: hidden;
+}
+
+:global(html[data-flight="on"]) .details[data-shown] {
+  visibility: visible;
+}
+
+:global(html[data-flight="on"]:not([data-motion="off"])) .details[data-shown] {
+  animation: screen-on 220ms steps(6) both;
+}
+
+/* A heading starts a new part and stays with what follows it. */
+:global(html[data-flight="on"]) .details :is(h2, h3) {
+  break-after: avoid;
+}
+
+:global(html[data-flight="on"]) .details * + :is(h2, h3) {
+  margin-top: 20px;
+}
+
+/* Arriving, the window text flickers on like a hologram. None with motion off. */
+:global(html[data-flight="on"]:not([data-motion="off"])) .glass[data-arrived] > * {
+  animation: hologram-on 260ms steps(7);
 }
 
 /* Before the controller takes over, show the page's own stop. */
@@ -53,18 +104,10 @@
 }
 
 :global(html[data-flight="on"]) .home {
-  align-items: flex-start;
+  width: 100vw;
+  height: 40vh;
+  transform: translateY(12vh);
   justify-content: center;
-  padding-top: clamp(5rem, 16vh, 11rem);
-}
-
-/* Phones: text low, over the darker water and dashboard; the view stays above it. */
-@media (max-width: 760px) {
-  :global(html[data-flight="on"]) .glass:not(.home) {
-    align-items: flex-end;
-    /* Clear of the two rows of cockpit controls. */
-    padding: 5rem 1.25rem 9.5rem;
-  }
 }
 
 :global(html[data-flight="on"]) .fade {
@@ -77,19 +120,23 @@
   pointer-events: none;
 }
 
+/* On the window, at the foot of the glass, placed by cockpit/surfaces.ts. */
 :global(html[data-flight="on"]) .cue {
   display: flex;
   position: fixed;
-  left: 50%;
-  bottom: 6.5rem;
+  top: 0;
+  left: 0;
   z-index: 3;
-  transform: translateX(-50%);
+  transform-origin: 0 0;
+  transform: scale(0);
   flex-direction: column;
+  justify-content: flex-end;
   align-items: center;
+  padding-bottom: 24px;
   gap: 0.5rem;
   font-family: var(--font-display);
   font-stretch: 112%;
-  font-size: 0.7rem;
+  font-size: 12px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--glass-text-2);

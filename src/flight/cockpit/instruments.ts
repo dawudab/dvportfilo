@@ -1,3 +1,5 @@
+import definition from "./definition.json";
+
 
 /** What the dashboard shows. Every value comes from the actual flight state. */
 export type InstrumentReadout = {
@@ -17,15 +19,11 @@ export type InstrumentReadout = {
 };
 
 /**
- * The three screens share one texture. Their areas in it, as fractions:
- * [left, top, width, height]. The model's screens show the texture upside
- * down, so each area is drawn flipped.
+ * The three screens share one texture; definition.json gives each screen's
+ * area in it. The model's screens show the texture upside down, so each area
+ * is drawn flipped.
  */
-const SCREENS = {
-  left: [0.002, 0.002, 0.392, 0.573],
-  right: [0.41, 0.002, 0.392, 0.573],
-  center: [0.004, 0.591, 0.588, 0.243],
-} as const;
+const SCREENS = definition.screens;
 
 const SIZE = 1024;
 

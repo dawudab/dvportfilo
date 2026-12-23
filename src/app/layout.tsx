@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Manrope } from "next/font/google";
-import { CockpitControls } from "@/ui/CockpitControls";
+import { Dashboard } from "@/ui/Dashboard";
 import { FlightLayer } from "@/flight/FlightLayer";
 import { site } from "@/content/site";
 import { bootScript } from "@/flight/motion";
@@ -57,7 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main id="main" tabIndex={-1}>
           {children}
         </main>
-        <CockpitControls />
+        <Dashboard />
       </body>
     </html>
   );

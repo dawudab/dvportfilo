@@ -61,12 +61,23 @@ export const method = {
 /** Third-party work the site uses and must credit (see ASSETS.md). */
 export const credits = [
   {
+    part: "Canopy",
     work: "Spacefighter Cockpit (Wasp Interdictor)",
     workUrl: "https://sketchfab.com/3d-models/spacefighter-cockpit-wasp-interdictor-db4aa67fe1164ec088083d7dac2d273f",
     author: "Comrade1280",
     authorUrl: "https://sketchfab.com/comrade1280",
     license: "CC BY 4.0",
     licenseUrl: "http://creativecommons.org/licenses/by/4.0/",
-    changes: "Screens replaced with live instruments, lights recolored, textures compressed.",
+    changes: "Console, stick and screens removed; front bar lowered; textures compressed.",
+  },
+  {
+    part: "Dashboard",
+    work: "Spaceship Cockpit + Seat",
+    workUrl: "https://sketchfab.com/3d-models/spaceship-cockpit-seat-8fe765ad88bf4da4a32e3656dfbe9133",
+    author: "sparshgupta",
+    authorUrl: "https://sketchfab.com/SPARSHGUPTA",
+    license: "CC BY 4.0",
+    licenseUrl: "http://creativecommons.org/licenses/by/4.0/",
+    changes: "Seat, joysticks and side wall removed; screens replaced with live instruments; keys added; recolored, simplified and compressed.",
   },
 ];

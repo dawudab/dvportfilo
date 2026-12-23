@@ -1,7 +1,7 @@
 import { documentTitle, journey, stopForLocation, type Stop } from "@/content/journey";
 import { site } from "@/content/site";
 import { getMotion, subscribeMotion } from "./motion";
-import { flight } from "./state";
+import { flight, getShared, setRestingPage } from "./state";
 import { DWELL, FALL, LAUNCH, STILL_FADE, WAKE, flyDuration } from "./timing";
 
 /**
@@ -32,6 +32,7 @@ export function startFlight(): () => void {
   const root = document.documentElement;
   const sections = stops.map((_, i) => document.querySelector<HTMLElement>(`[data-stop="${i}"]`)!);
   const glasses = sections.map((s) => s.querySelector<HTMLElement>("[data-glass]")!);
+  const details = sections.map((s) => s.querySelector<HTMLElement>("[data-details]"));
   const passages = Array.from(document.querySelectorAll<HTMLElement>("[data-passage]"));
   const fade = document.getElementById("flight-fade")!;
   const cue = document.getElementById("scroll-cue");
@@ -83,6 +84,7 @@ export function startFlight(): () => void {
   const presence = new Array(stops.length).fill(-1);
   let focusOnArrival = -1;
   const passageOpacity = new Array(passages.length).fill(-1);
+  let detailsShown = -1;
 
   try {
     launched = sessionStorage.getItem(LAUNCHED_KEY) === "1";
@@ -296,6 +298,8 @@ export function startFlight(): () => void {
         presence[i] = p;
         glasses[i].style.opacity = String(p);
         glasses[i].style.visibility = p > 0 ? "visible" : "hidden";
+        // Arriving, the hologram flickers on (CSS).
+        glasses[i].toggleAttribute("data-arrived", p === 1);
       }
       if (i === focusOnArrival && p === 1) {
         focusOnArrival = -1;
@@ -303,6 +307,15 @@ export function startFlight(): () => void {
         heading?.setAttribute("tabindex", "-1");
         heading?.focus({ preventScroll: true });
       }
+    }
+    // At a stop with details, the main screen rests on them.
+    const at = presence.indexOf(1);
+    setRestingPage(at >= 0 && details[at] ? "details" : "flight");
+    const showing = getShared().page === "details" ? at : -1;
+    if (showing !== detailsShown) {
+      details[detailsShown]?.removeAttribute("data-shown");
+      details[showing]?.setAttribute("data-shown", "");
+      detailsShown = showing;
     }
     // The sun's passages, one after another through its dwell.
     const sunIndex = stops.findIndex((s) => s.scene === "sun");
@@ -316,7 +329,8 @@ export function startFlight(): () => void {
       if (o !== passageOpacity[j]) {
         passageOpacity[j] = o;
         el.style.opacity = String(o);
-        el.style.visibility = o > 0 ? "visible" : "hidden";
+        // Hidden when faded out; otherwise as its details are.
+        el.style.visibility = o > 0 ? "" : "hidden";
       }
     });
 
@@ -373,6 +387,8 @@ export function startFlight(): () => void {
     glasses.forEach((g) => g.style.removeProperty("opacity"));
     glasses.forEach((g) => g.style.removeProperty("visibility"));
     passages.forEach((p) => p.removeAttribute("style"));
+    details[detailsShown]?.removeAttribute("data-shown");
+    setRestingPage("flight");
     fade.style.opacity = "0";
   };
 }

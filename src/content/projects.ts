@@ -274,3 +274,6 @@ export function formatDate(iso: string): string {
   ];
   return `${d} ${months[m - 1]} ${y}`;
 }
+
+/** Whether a project has more to say than its window text: its details, on the dashboard's main screen. */
+export const hasDetails = (project: Project) => Boolean(project.problem || project.capabilities || project.launchURL);

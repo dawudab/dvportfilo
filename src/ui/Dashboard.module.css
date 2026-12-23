@@ -1,0 +1,168 @@
+/* Text version: the page's navigation, after its content, with every page in full. */
+.dashboard,
+.screen {
+  padding: 1.5rem clamp(1.25rem, 5vw, 4rem);
+  max-width: calc(44rem + 2 * clamp(1.25rem, 5vw, 4rem));
+  margin: 0 auto;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  color: var(--mint);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+:global(html:not([data-flight="on"])) .page {
+  display: block !important;
+  margin-top: 1.5rem;
+}
+
+.line {
+  margin: 0.25rem 0 0;
+  line-height: 1.55;
+  color: var(--glass-text-2);
+}
+
+.line a {
+  color: var(--mint);
+}
+
+.destinations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.destinations a {
+  color: var(--mint);
+}
+
+.destinations .landmark {
+  padding-left: 1.25rem;
+}
+
+.destinations [aria-current] {
+  color: var(--glass-text);
+}
+
+/*
+ * The flight: each key's label is lit on the key's face, and the pages sit on
+ * the main screen. Both are placed by cockpit/surfaces.ts.
+ */
+:global(html[data-flight="on"]) .dashboard,
+:global(html[data-flight="on"]) .screen {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+:global(html[data-flight="on"]) .key {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  transform-origin: 0 0;
+  /* Until the cockpit places it (cockpit/surfaces.ts), the key has no size on screen. */
+  transform: scale(0);
+  display: flex;
+}
+
+:global(html[data-flight="on"]) .fill {
+  display: flex;
+  flex: 1;
+}
+
+:global(html[data-flight="on"]) .label {
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  font-family: var(--font-display);
+  font-stretch: 112%;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  /* Backlit: dim at rest, bright when lit. */
+  color: rgb(156 232 221 / 0.62);
+  text-shadow: 0 0 6px rgb(156 232 221 / 0.25);
+  transition: color 160ms ease, text-shadow 160ms ease;
+}
+
+:global(html[data-flight="on"]) .label:hover,
+:global(html[data-flight="on"]) .label:focus-visible,
+:global(html[data-flight="on"]) .label[aria-expanded="true"],
+:global(html[data-flight="on"]) .label[aria-pressed="true"] {
+  color: #e9fbf8;
+  text-shadow: 0 0 6px var(--mint), 0 0 14px rgb(156 232 221 / 0.6);
+}
+
+:global(html[data-flight="on"]) .label:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+}
+
+/* The main screen: one page at a time, in a fixed box scaled onto the screen. */
+:global(html[data-flight="on"]) .screen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  transform-origin: 0 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+:global(html[data-flight="on"]) .screen[data-open] {
+  visibility: visible;
+}
+
+:global(html[data-flight="on"]:not([data-motion="off"])) .page:not([hidden]) {
+  animation: screen-on 220ms steps(6) both;
+}
+
+:global(html[data-flight="on"]) .page {
+  height: 100%;
+  padding: 24px 36px;
+  color: var(--glass-text);
+  font-size: 20px;
+  outline: none;
+  text-shadow: 0 0 8px rgb(156 232 221 / 0.3);
+}
+
+:global(html[data-flight="on"]) .page :is(p, a) {
+  font-size: inherit;
+}
+
+:global(html[data-flight="on"]) .page > :first-child {
+  font-size: 16px;
+}
+
+:global(html[data-flight="on"]) .destinations {
+  columns: 3;
+  column-gap: 24px;
+  font-size: 18px;
+  line-height: 1.75;
+}
+
+:global(html[data-flight="on"]) .line {
+  font-size: 18px;
+  line-height: 1.4;
+}

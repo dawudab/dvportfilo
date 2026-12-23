@@ -139,13 +139,6 @@
   opacity: 0.55;
 }
 
-@media (min-width: 761px) {
-  :global(html[data-flight="on"]) .projected {
-    transform: perspective(1400px) rotateY(10deg);
-    transform-origin: left center;
-  }
-}
-
 @media (max-width: 760px) {
   :global(html[data-flight="on"]) .projected::before {
     left: -0.7rem;

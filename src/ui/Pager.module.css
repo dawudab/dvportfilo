@@ -1,0 +1,46 @@
+/* On the main screen: screen-wide columns, one shown at a time. */
+:global(html[data-flight="on"]) .pager {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+:global(html[data-flight="on"]) .flow {
+  flex: 1;
+  min-height: 0;
+  columns: 1;
+  column-gap: 72px;
+  column-fill: auto;
+  transform: translateX(calc(var(--at) * -1 * (100% + 72px)));
+}
+
+.turn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  margin: 8px 0 0;
+  font-size: 16px;
+  color: var(--glass-text-2);
+}
+
+.turn button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 4px;
+  font: inherit;
+  color: var(--mint);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.turn button:disabled {
+  color: rgb(156 232 221 / 0.35);
+  cursor: default;
+}
+
+.turn button:focus-visible {
+  outline: 2px solid var(--mint);
+}

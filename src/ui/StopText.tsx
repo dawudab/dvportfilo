@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useState } from "react";
-import { BLACK_HOLE_KEY } from "@/content/journey";
-import { projectPath, projectsIn } from "@/content/projects";
+import { BLACK_HOLE_KEY, detailsId, SUN_KEY } from "@/content/journey";
+import { hasDetails, projectPath, projectsIn } from "@/content/projects";
 import { contact, founder, method, vega } from "@/content/site";
 import type { Category, Project } from "@/content/types";
+import { setShared } from "@/flight/state";
 import { FlyLink } from "./FlyLink";
+import { Pager } from "./Pager";
 import glass from "./glass.module.css";
 import styles from "./StopText.module.css";
 
@@ -40,12 +41,8 @@ export function PlanetText({ category, level }: { category: Category; level: Lev
   );
 }
 
-/** A project's text beside its landmark: name, proof label and stage, one sentence and one main link. */
+/** A project's text beside its landmark: proof label and stage, name, one sentence and one main link. */
 export function ProjectText({ project, level }: { project: Project; level: Level }) {
-  const [open, setOpen] = useState(false);
-  const moreId = useId();
-  const Sub = level === 1 ? "h2" : "h3";
-  const hasMore = Boolean(project.problem || project.capabilities || project.launchURL);
   return (
     <div className={`${styles.block} ${glass.projected}`}>
       <span className={glass.scrim} aria-hidden="true" />
@@ -62,39 +59,49 @@ export function ProjectText({ project, level }: { project: Project; level: Level
           {project.cta.label} <span className={glass.arrow} aria-hidden="true">↗</span>
           <span className="visually-hidden"> (opens in a new tab)</span>
         </a>
-        {hasMore && (
-          <button type="button" className={`${glass.action} ${styles.more}`} aria-expanded={open} aria-controls={moreId} onClick={() => setOpen((o) => !o)}>
-            {open ? "Less" : "More"}
-          </button>
-        )}
+        {hasDetails(project) && <ReadDetails stop={project.slug} />}
       </div>
-      {hasMore && (
-        <div id={moreId} hidden={!open} className={styles.detail}>
-          {project.problem && (
-            <>
-              <Sub className={glass.eyebrow}>The problem</Sub>
-              <p className={glass.body}>{project.problem}</p>
-            </>
-          )}
-          {project.capabilities && (
-            <>
-              <Sub className={glass.eyebrow}>What DV Labs built</Sub>
-              <ul className={styles.capabilities}>
-                {project.capabilities.map((c) => (
-                  <li key={c}>{c}</li>
-                ))}
-              </ul>
-            </>
-          )}
-          {project.launchURL && (
-            <a href={project.launchURL} target="_blank" rel="noopener" className={glass.action}>
-              Visit the live site <span className={glass.arrow} aria-hidden="true">↗</span>
-              <span className="visually-hidden"> (opens in a new tab)</span>
-            </a>
-          )}
-        </div>
-      )}
     </div>
+  );
+}
+
+/** Looks down to read the stop's details on the main screen. */
+function ReadDetails({ stop }: { stop: string }) {
+  return (
+    <button type="button" className={glass.action} data-flight-only aria-controls={detailsId(stop)} onClick={() => setShared({ page: "details", look: "dash" })}>
+      Details <span className={glass.arrow} aria-hidden="true">↓</span>
+    </button>
+  );
+}
+
+/** A project's details, on the dashboard's main screen while the ship is there. */
+export function ProjectDetails({ project, level }: { project: Project; level: Level }) {
+  const Sub = level === 1 ? "h2" : "h3";
+  return (
+    <Pager>
+      {project.problem && (
+        <>
+          <Sub className={glass.eyebrow}>The problem</Sub>
+          <p className={styles.line}>{project.problem}</p>
+        </>
+      )}
+      {project.capabilities && (
+        <>
+          <Sub className={glass.eyebrow}>What DV Labs built</Sub>
+          <ul className={styles.capabilities}>
+            {project.capabilities.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {project.launchURL && (
+        <a href={project.launchURL} target="_blank" rel="noopener" className={glass.action}>
+          Visit the live site <span className={glass.arrow} aria-hidden="true">↗</span>
+          <span className="visually-hidden"> (opens in a new tab)</span>
+        </a>
+      )}
+    </Pager>
   );
 }
 
@@ -115,9 +122,8 @@ export function ContactLines() {
   );
 }
 
-/** Close to the sun: Derrick's story in short passages, ending with ways to contact him. */
+/** Close to the sun: Derrick's name and role on the glass. */
 export function SunText({ level }: { level: Level }) {
-  const Sub = level === 1 ? "h2" : "h3";
   return (
     <div className={`${styles.block} ${glass.projected}`}>
       <span className={glass.scrim} aria-hidden="true" />
@@ -125,21 +131,32 @@ export function SunText({ level }: { level: Level }) {
       <Heading level={level} className={styles.heading}>
         {founder.name}
       </Heading>
-      <div className={styles.passages}>
-        {founder.bio.map((paragraph) => (
-          <p key={paragraph} className={`${glass.body} ${styles.passage}`} data-passage>
-            {paragraph}
-          </p>
-        ))}
-        <div className={styles.passage} data-passage>
-          <Sub className={glass.eyebrow}>{method.title}</Sub>
-          <p className={glass.body}>{method.summary}</p>
-          <p className={styles.line}>{method.steps.map((s) => s.name).join(" · ")}</p>
-        </div>
-        <div className={styles.passage} data-passage>
-          <Sub className={glass.eyebrow}>Work with DV Labs</Sub>
-          <ContactLines />
-        </div>
+      <p className={styles.role}>{founder.role}</p>
+      <div className={styles.actions}>
+        <ReadDetails stop={SUN_KEY} />
+      </div>
+    </div>
+  );
+}
+
+/** Derrick's story on the main screen in short passages that follow the scroll, ending with ways to contact him. */
+export function SunDetails({ level }: { level: Level }) {
+  const Sub = level === 1 ? "h2" : "h3";
+  return (
+    <div className={styles.passages}>
+      {founder.bio.map((paragraph) => (
+        <p key={paragraph} className={`${styles.line} ${styles.passage}`} data-passage>
+          {paragraph}
+        </p>
+      ))}
+      <div className={styles.passage} data-passage>
+        <Sub className={glass.eyebrow}>{method.title}</Sub>
+        <p className={styles.line}>{method.summary}</p>
+        <p className={styles.line}>{method.steps.map((s) => s.name).join(" · ")}</p>
+      </div>
+      <div className={styles.passage} data-passage>
+        <Sub className={glass.eyebrow}>Work with DV Labs</Sub>
+        <ContactLines />
       </div>
     </div>
   );

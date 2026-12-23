@@ -85,7 +85,30 @@ a {
   top: 1rem;
 }
 
+/* Placed on the cockpit while the flight runs (cockpit/surfaces.ts); in the text version, back in the page's flow. */
+html:not([data-flight="on"]) [data-surface] {
+  width: auto !important;
+  height: auto !important;
+  transform: none !important;
+}
+
 /* Parts that only make sense while the 3D flight runs. */
 html:not([data-flight="on"]) [data-flight-only] {
   display: none !important;
+}
+
+/* A main-screen page switching on: a brief flicker. None with motion off. */
+@keyframes screen-on {
+  0% { opacity: 0; }
+  30% { opacity: 0.8; }
+  45% { opacity: 0.3; }
+  100% { opacity: 1; }
+}
+
+/* The window hologram steadying as the ship arrives. */
+@keyframes hologram-on {
+  0% { opacity: 0.45; }
+  35% { opacity: 1; }
+  55% { opacity: 0.6; }
+  100% { opacity: 1; }
 }

@@ -27,6 +27,8 @@ export interface Stop {
 export const HOME_KEY = "launch";
 export const SUN_KEY = "derrick";
 export const BLACK_HOLE_KEY = "black-hole";
+/** The element id of a stop's details. */
+export const detailsId = (stop: string) => `details-${stop}`;
 
 export function journey(): Stop[] {
   const stops: Stop[] = [{ key: HOME_KEY, label: "Home", href: "/", scene: "home" }];

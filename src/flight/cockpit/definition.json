@@ -1,0 +1,54 @@
+{
+  "$comment": "The cockpit's one description, read by scripts/build-cockpit.mjs and the site. Positions are in the built model's space: the pilot's eye looks down +z, y is up, and the pilot's left is +x.",
+  "eye": [0, 3.12, -1.7],
+  "tallScreenLift": 0.1,
+  "lean": {
+    "$comment": "On landscape screens, opening a page on the main screen leans the pilot toward it: the head tilts down by 'pitch' (radians) and moves by 'move' (meters, in the view's own space: x right, y up, -z ahead).",
+    "pitch": 0.85,
+    "move": [0, 0.06, -0.3]
+  },
+  "dashboard": {
+    "$comment": "Where the dashboard model sits: its own eye point (meters, in its source) is put at the pilot's eye at this scale.",
+    "scale": 0.5,
+    "sourceEye": [0.18, 1.55, -0.2]
+  },
+  "screens": {
+    "$comment": "The three dashboard screens share one texture. Each screen's area in it, as fractions: [left, top, width, height].",
+    "material": "screen",
+    "left": [0.002, 0.002, 0.392, 0.392],
+    "right": [0.41, 0.002, 0.392, 0.392],
+    "center": [0.004, 0.591, 0.588, 0.243]
+  },
+  "keys": {
+    "$comment": "The dashboard's controls: backlit keys along the console's front lip, which faces the pilot. Each key's center across (x) and width; all share a height, the lip's face (z) and a depth. The build adds a key named key-<name> at each.",
+    "y": [2.904, 2.92],
+    "z": -1.2871,
+    "depth": 0.004,
+    "at": {
+      "home": [0.3215, 0.097],
+      "about": [0.2185, 0.097],
+      "contact": [0.1155, 0.097],
+      "starMap": [0.0125, 0.097],
+      "motion": [-0.1145, 0.097],
+      "sound": [-0.2175, 0.097],
+      "credits": [-0.3205, 0.097]
+    }
+  },
+  "surfaces": {
+    "$comment": "Areas on the canopy glass that carry page text: four corners (top-left, top-right, bottom-right, bottom-left). 'wide' for landscape screens, 'tall' for portrait ones, where the pilot sits higher.",
+    "window": {
+      "wide": [[0.703, 3.441, -0.88], [0.017, 3.44, -0.75], [0.019, 2.838, -0.67], [0.771, 2.816, -0.8]],
+      "tall": [[0.338, 3.419, -0.8], [-0.338, 3.419, -0.8], [-0.398, 2.745, -0.7], [0.398, 2.745, -0.7]]
+    },
+    "screen": {
+      "$comment": "The dashboard's main screen. Its pages are laid out in a box of a fixed size, 'box' in CSS pixels, scaled onto the screen.",
+      "box": [720, 292],
+      "wide": [[0.145, 2.9675, -1.1575], [-0.1466, 2.9675, -1.1575], [-0.1466, 2.9251, -1.2678], [0.145, 2.9251, -1.2678]],
+      "tall": [[0.145, 2.9675, -1.1575], [-0.1466, 2.9675, -1.1575], [-0.1466, 2.9251, -1.2678], [0.145, 2.9251, -1.2678]]
+    },
+    "title": {
+      "wide": [[0.846, 3.57, -0.85], [-0.846, 3.57, -0.85], [-0.887, 3.15, -0.75], [0.887, 3.15, -0.75]],
+      "tall": [[0.338, 3.84, -0.85], [-0.338, 3.84, -0.85], [-0.378, 3.346, -0.75], [0.378, 3.346, -0.75]]
+    }
+  }
+}

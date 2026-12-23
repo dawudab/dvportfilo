@@ -9,6 +9,7 @@ import { journey } from "@/content/journey";
 import { projectsIn } from "@/content/projects";
 import type { CategoryId } from "@/content/types";
 import { Cockpit, type CockpitMotion } from "./cockpit/Cockpit";
+import definition from "./cockpit/definition.json";
 import { Hologram } from "./cockpit/Hologram";
 import { systemMap } from "./cockpit/readout";
 import { WindowEffects, type WindowState } from "./cockpit/WindowEffects";
@@ -24,7 +25,7 @@ import { Dust } from "./space/Dust";
 import { Planet } from "./space/Planet";
 import { Starfield } from "./space/Starfield";
 import { Sun } from "./space/Sun";
-import { flight, requestFly } from "./state";
+import { flight, getShared, requestFly } from "./state";
 import { LAUNCH } from "./timing";
 import { buildTrack, createPose } from "./track";
 import { worlds } from "./worlds";
@@ -188,7 +189,7 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       lookX: 0,
       lookY: 0,
       window: { cloud: 0, heat: 0, tint: 0 } as WindowState,
-      cockpit: { lag: { x: 0, y: 0, z: 0 }, stretch: 0 } as CockpitMotion,
+      cockpit: { lag: { x: 0, y: 0, z: 0 }, stretch: 0, lean: 0 } as CockpitMotion,
       dust: { velocity: new Vector3(), warm: 0 },
     }),
     [],
@@ -263,6 +264,16 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       camera.rotateZ(ship.roll + Math.sin(t * 0.21) * 0.004 + (Math.random() - 0.5) * shake);
       camera.rotateY(-ship.lookX * 0.06 + Math.sin(t * 0.13) * 0.004 + (Math.random() - 0.5) * shake);
       camera.rotateX(-ship.lookY * 0.035 + Math.sin(t * 0.17) * 0.003 + (Math.random() - 0.5) * shake);
+    }
+    // Looking at the dashboard leans the pilot toward its main screen, on landscape screens.
+    const leanTo = size.width >= size.height && getShared().look === "dash" ? 1 : 0;
+    ship.cockpit.lean = moving ? damp(ship.cockpit.lean, leanTo, 5, dt) : leanTo;
+    if (ship.cockpit.lean > 0.001) {
+      const { pitch, move } = definition.lean;
+      camera.translateX(move[0] * ship.cockpit.lean);
+      camera.translateY(move[1] * ship.cockpit.lean);
+      camera.translateZ(move[2] * ship.cockpit.lean);
+      camera.rotateX(-pitch * ship.cockpit.lean);
     }
     const stretch = moving ? Math.max(pose.fall * 0.3, flight.wake) : 0;
     ship.cockpit.stretch = stretch;
