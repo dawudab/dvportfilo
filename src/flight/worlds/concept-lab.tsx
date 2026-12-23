@@ -358,7 +358,7 @@ function view(at: Vector3, target: Vector3, lift: number): HoverView {
   return {
     position: [at.x, at.y, at.z],
     lookAt: [target.x + (at.x - target.x) * 0.35, y, target.z],
-    lookAtTall: [target.x, y - 6, target.z],
+    lookAtCentered: [target.x, y - 6, target.z],
   };
 }
 
@@ -378,6 +378,7 @@ export const conceptLab: World = {
     },
   },
   Surface: ConceptLabSurface,
+  exposure: 1.05,
   sun: SUN,
   hoverViews: [view(HOVER[0], MATTERLINE, 46), view(HOVER[1], AFTERHOP, 44)],
   // Down through the storm deck.

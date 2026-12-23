@@ -9,8 +9,7 @@ export const DWELL: Record<StopScene, number> = {
   home: 0.8,
   planet: 0.8,
   project: 1,
-  // Derrick's story appears in short passages as the visitor scrolls.
-  sun: 3.2,
+  sun: 1,
   blackhole: 0.6,
 };
 

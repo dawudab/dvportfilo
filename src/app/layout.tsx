@@ -4,6 +4,7 @@ import { Dashboard } from "@/ui/Dashboard";
 import { FlightLayer } from "@/flight/FlightLayer";
 import { site } from "@/content/site";
 import { bootScript } from "@/flight/motion";
+import { layoutScript } from "@/ui/layout";
 import "./globals.css";
 
 // next/font downloads these at build time and serves them from this site.
@@ -42,14 +43,16 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#020308",
   colorScheme: "dark",
+  // Phones lay out up to the screen's edges, inside its safe areas (globals.css).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${manrope.variable} ${archivo.variable}`} suppressHydrationWarning>
       <body>
-        {/* Before first paint: the motion setting, and whether the 3D flight can run. */}
-        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
+        {/* Before first paint: the motion setting, whether the 3D flight can run, and the layout. */}
+        <script dangerouslySetInnerHTML={{ __html: `${bootScript};${layoutScript}` }} />
         <a href="#main" className="skip-link">
           Skip to content
         </a>

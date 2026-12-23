@@ -426,12 +426,13 @@ export const creativeGames: World = {
     },
   },
   Surface: CreativeGamesSurface,
+  exposure: 1.05,
   sun: SUN,
   hoverViews: [
     {
       position: [HOVER.x, HOVER.y, HOVER.z],
       lookAt: [PORTAL.x + (HOVER.x - PORTAL.x) * 0.4, PORTAL.y - 52, PORTAL.z],
-      lookAtTall: [PORTAL.x, PORTAL.y - 56, PORTAL.z],
+      lookAtCentered: [PORTAL.x, PORTAL.y - 56, PORTAL.z],
     },
   ],
   // Down past the floating islands toward the portal.

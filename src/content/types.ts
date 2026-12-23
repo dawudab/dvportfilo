@@ -50,7 +50,9 @@ export interface Project {
   audience?: string;
   /** The problem it solves, when a public source says so. */
   problem?: string;
-  /** The one sentence shown with it: what was built, or for a Role entry, what the product does. */
+  /** The one line shown at its stop, short enough for a phone. */
+  summary: string;
+  /** What was built, or for a Role entry, what the product does: the first thing in its details. */
   whatBuilt: string;
   /** Optional list of documented capabilities, quoted from public proof. */
   capabilities?: string[];

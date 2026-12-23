@@ -5,12 +5,12 @@ import definition from "./definition.json";
 export type InstrumentReadout = {
   /** Each screen's power, left, center and right: they wake one after another at launch. */
   power: [number, number, number];
+  /** The center screen's top line: the stop held at and its number, or the stop being flown to. */
   status: string;
+  /** The stop being flown to, or held at a stop, the next one: never the one the window already names. */
   destination: string;
   /** The destination's proof label and stage, or its planet number. */
   detail: string | null;
-  stopNumber: number;
-  stopCount: number;
   speed: { value: string; unit: string; fraction: number };
   altitude: string | null;
   heading: number;
@@ -133,7 +133,7 @@ export function drawInstruments(canvas: HTMLCanvasElement, r: InstrumentReadout,
 
   // Center: where the ship is going.
   screen(SCREENS.center, r.power[1], (w, h) => {
-    text(`${r.status} · ${r.stopNumber}/${r.stopCount}`, w / 2, 56, 24, 0.7, 600, "center");
+    text(r.status, w / 2, 56, 24, 0.7, 600, "center");
     text(r.destination.toUpperCase(), w / 2, 128, fit(r.destination.toUpperCase(), w - 40, 54), 1, 700, "center");
     if (r.detail) text(r.detail.toUpperCase(), w / 2, h - 30, 26, 0.85, 600, "center");
   });

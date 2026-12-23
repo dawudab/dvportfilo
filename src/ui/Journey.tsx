@@ -1,5 +1,5 @@
 import { detailsId, journey, type Stop } from "@/content/journey";
-import { getCategory, getProject, hasDetails } from "@/content/projects";
+import { getCategory, getProject } from "@/content/projects";
 import { DWELL, FALL, legLength } from "@/flight/timing";
 import { FlightDriver } from "./FlightDriver";
 import { BlackHoleText, PlanetText, ProjectDetails, ProjectText, SunDetails, SunText } from "./StopText";
@@ -9,10 +9,10 @@ import styles from "./Journey.module.css";
 /**
  * Every stop's text, in journey order. Each URL renders the same journey and
  * marks its own stop as current. With the flight running, each stop's text
- * appears on the glass and its details on the main screen while the ship is
- * there, and each stop's section gives its stretch of the journey its scroll
- * distance. Without the flight, the page is a plain text version of the
- * current stop.
+ * shows while the ship is there (on the window on desktop, on the ship screen
+ * on phones), its details open over it, and each stop's section gives its
+ * stretch of the journey its scroll distance. Without the flight, the page is
+ * a plain text version of the current stop.
  */
 export function Journey({ current }: { current: string }) {
   const stops = journey();
@@ -49,10 +49,10 @@ export function Journey({ current }: { current: string }) {
   );
 }
 
-/** A stop's details: on the dashboard's main screen while the ship is there; after its window text in the text version. */
+/** A stop's details: a page opened at that stop; after its text in the text version. */
 function Details({ stop, level }: { stop: Stop; level: 1 | 2 }) {
   const project = stop.scene === "project" && stop.category && stop.project ? getProject(stop.category, stop.project) : undefined;
-  if (!(project && hasDetails(project)) && stop.scene !== "sun") return null;
+  if (!project && stop.scene !== "sun") return null;
   return (
     <div id={detailsId(stop.key)} className={styles.details} tabIndex={-1} data-details data-surface="screen">
       {project ? <ProjectDetails project={project} level={level} /> : <SunDetails level={level} />}

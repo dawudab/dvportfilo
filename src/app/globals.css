@@ -5,7 +5,40 @@
   --glass-text: #eef6f4;
   --glass-text-2: #c4d3d1;
   --mint: #9ce8dd;
+  /* The ship screen's metal, and its light. */
+  --console: #0a0f12;
+  --console-2: #05080a;
   color-scheme: dark;
+}
+
+/*
+ * The phone layouts (src/ui/layout.ts): where the 3D view, the ship screen,
+ * its bar and an opened page sit. Every phone style reads these.
+ * Upright: the view on top, the ship screen below. Sideways: the view on the
+ * left, the ship screen on the right. svh units and the safe areas keep the
+ * browser's bars and the notch off everything.
+ */
+html[data-layout="upright"] {
+  --view-w: 100vw;
+  --view-h: min(55svh, calc(100svh - 320px));
+  --screen-top: var(--view-h);
+  --screen-left: 0px;
+  --sheet-top: calc(env(safe-area-inset-top) + 6svh);
+  --sheet-left: 0px;
+}
+
+html[data-layout="sideways"] {
+  --view-w: 55vw;
+  --view-h: 100svh;
+  --screen-top: 0px;
+  --screen-left: var(--view-w);
+  --sheet-top: 0px;
+  --sheet-left: var(--view-w);
+}
+
+html:not([data-layout="desktop"]) {
+  --bar-h: calc(56px + env(safe-area-inset-bottom));
+  --screen-pad: max(20px, env(safe-area-inset-right));
 }
 
 * {
@@ -85,8 +118,9 @@ a {
   top: 1rem;
 }
 
-/* Placed on the cockpit while the flight runs (cockpit/surfaces.ts); in the text version, back in the page's flow. */
-html:not([data-flight="on"]) [data-surface] {
+/* Placed on the cockpit on desktop (cockpit/surfaces.ts); in the text version and on phones, laid out by the page. */
+html:not([data-flight="on"]) [data-surface],
+html:not([data-layout="desktop"]) [data-surface] {
   width: auto !important;
   height: auto !important;
   transform: none !important;
@@ -111,4 +145,38 @@ html:not([data-flight="on"]) [data-flight-only] {
   35% { opacity: 1; }
   55% { opacity: 0.6; }
   100% { opacity: 1; }
+}
+
+/*
+ * Phones: a page (details, star map, contact, credits, menu) rises over the
+ * ship screen to almost full height, and scrolls on its own. The flight
+ * waits underneath, still.
+ */
+html[data-flight="on"][data-page-open]:not([data-layout="desktop"]) {
+  overflow: hidden;
+}
+
+html[data-flight="on"]:not([data-layout="desktop"]) [data-surface="screen"] {
+  position: fixed;
+  top: var(--sheet-top);
+  left: var(--sheet-left);
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 72px var(--screen-pad) calc(32px + env(safe-area-inset-bottom));
+  font-size: 1rem;
+  color: var(--glass-text);
+  text-shadow: none;
+  background: linear-gradient(var(--console), var(--console-2));
+  border-top: 1px solid rgb(156 232 221 / 0.35);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -20px 40px rgb(0 0 0 / 0.6);
+}
+
+html[data-layout="sideways"][data-flight="on"] [data-surface="screen"] {
+  border-top: 0;
+  border-left: 1px solid rgb(156 232 221 / 0.35);
+  border-radius: 0;
 }

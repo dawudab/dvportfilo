@@ -1,3 +1,5 @@
+import { getLayout } from "@/ui/layout";
+
 /**
  * The one flight state. The controller writes it from the page scroll; the 3D
  * scene reads it every frame. Values that the page's controls show (the screen
@@ -20,19 +22,17 @@ export const flight = {
   keys: { lit: null as string | null, pressed: null as string | null },
 };
 
-/** What the dashboard's main screen shows: the flight's own page, a stop's details, one opened by a key, or (on portrait screens) the keys themselves. */
+/** What the main screen (desktop) or ship screen (phones) shows: the flight's own page, or a page opened over it. */
 export type ScreenPage = "flight" | "details" | "contact" | "starMap" | "credits" | "menu";
 
 type Shared = {
-  /** The page on the main screen. */
+  /** The open page, or "flight" when none is. */
   page: ScreenPage;
-  /** Where the pilot is looking: out of the window, or down at the dashboard. */
-  look: "window" | "dash";
   /** The project whose landmark is lit by a hovered or focused link. */
   highlight: string | null;
 };
 
-let shared: Shared = { page: "flight", look: "window", highlight: null };
+let shared: Shared = { page: "flight", highlight: null };
 const listeners = new Set<() => void>();
 
 export function getShared() {
@@ -49,20 +49,31 @@ export function subscribeShared(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** The page the main screen rests on: a stop's details while the ship is at a stop that has them, otherwise the flight. */
-let resting: ScreenPage = "flight";
-
-/** Set by the flight as the ship arrives at and leaves stops. A page opened by a key stays open. */
-export function setRestingPage(page: "flight" | "details") {
-  if (page === resting) return;
-  const was = resting;
-  resting = page;
-  if (shared.page === was) setShared({ page, look: "window" });
+/**
+ * Opens a page. On phones it covers the ship screen, so it gets its own
+ * history entry: the Back button closes it before it goes anywhere else.
+ */
+export function openPage(page: Exclude<ScreenPage, "flight">) {
+  if (getLayout() !== "desktop" && shared.page === "flight") history.pushState({ page: true }, "");
+  setShared({ page });
 }
 
-/** Back to the page the screen rests on, looking out of the window. */
+/** Closes the open page, taking back its history entry if it has one. */
 export function closePage() {
-  setShared({ page: resting, look: "window" });
+  if (shared.page === "flight") return;
+  if (history.state?.page) history.back();
+  else setShared({ page: "flight" });
+}
+
+/**
+ * Closes the open page without touching history: on the Back button, or when
+ * a link on the page flies the ship away (its entry then stays behind as the
+ * stop it was opened at). Returns whether a page was open.
+ */
+export function dropPage() {
+  if (shared.page === "flight") return false;
+  setShared({ page: "flight" });
+  return true;
 }
 
 /** Asks the flight to fly to a stop, by key: used by planets and landmarks selected in the 3D view. */

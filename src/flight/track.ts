@@ -2,7 +2,7 @@ import { CatmullRomCurve3, Vector3 } from "three";
 import type { Stop } from "@/content/journey";
 import { getProject, projectsIn } from "@/content/projects";
 import type { CategoryId } from "@/content/types";
-import { BLACK_HOLE_POSITION, SUN_POSITION, UP, planetPosition } from "./layout";
+import { BLACK_HOLE_POSITION, SUN_POSITION, UP, planetPosition, towardSun } from "./layout";
 import { worlds } from "./worlds";
 
 /**
@@ -76,40 +76,57 @@ function heading(a: Vector3, b: Vector3, travel: Vector3, u: number, lean: numbe
 
 const APPROACH_DISTANCE = 3300;
 
-function spacePose(stop: Stop, previous: Vector3, tall: boolean): StopPose {
+/**
+ * Seen from this angle to its sun, about two thirds of a planet's disc is lit
+ * (the lit share is (1 + cos angle) / 2), leaving a soft shadow edge and some
+ * night side for city lights.
+ */
+const DAY_VIEW_ANGLE = Math.acos(1 / 3);
+
+/**
+ * The direction from a planet to the ship as it holds there: on the day side,
+ * with the sun to the ship's left, so the lit part faces the middle of the view
+ * and not the canopy frame beside it.
+ */
+function dayView(planet: Vector3) {
+  const sun = towardSun(planet).setY(0).normalize();
+  const left = new Vector3().crossVectors(UP, sun);
+  return sun.multiplyScalar(Math.cos(DAY_VIEW_ANGLE)).addScaledVector(left, Math.sin(DAY_VIEW_ANGLE));
+}
+
+function spacePose(stop: Stop, previous: Vector3, centered: boolean): StopPose {
   if (stop.scene === "home") {
-    return { scene: "space", position: new Vector3(), direction: new Vector3(tall ? -0.2 : -0.1, tall ? -0.04 : -0.07, 1).normalize() };
+    // The whole system ahead: centered on phones, below the title on desktop.
+    return { scene: "space", position: new Vector3(), direction: centered ? SUN_POSITION.clone().normalize() : new Vector3(-0.1, -0.07, 1).normalize() };
   }
   if (stop.scene === "planet" && stop.category) {
     const planet = planetPosition(stop.category);
-    // Arrive from where the ship came, swung toward the night side so the planet shows day, night and a lit rim.
-    const from = previous.clone().sub(planet).setY(0).normalize().applyAxisAngle(UP, -0.5);
-    const position = planet.clone().addScaledVector(from, APPROACH_DISTANCE);
+    const position = planet.clone().addScaledVector(dayView(planet), APPROACH_DISTANCE);
     const toPlanet = planet.clone().sub(position).normalize();
-    // Wide screens: the planet sits right of center, leaving the left for text. Tall: above the text.
-    return { scene: "space", position, direction: tall ? turn(toPlanet, 0, -0.32) : turn(toPlanet, 0.3, -0.04) };
+    // Desktop: the planet sits right of center, leaving the left for text. Phones: centered.
+    return { scene: "space", position, direction: centered ? toPlanet : turn(toPlanet, 0.3, -0.04) };
   }
   if (stop.scene === "sun") {
     const from = previous.clone().sub(SUN_POSITION).normalize();
     const position = SUN_POSITION.clone().addScaledVector(from, 14000);
     const toSun = SUN_POSITION.clone().sub(position).normalize();
-    return { scene: "space", position, direction: tall ? turn(toSun, 0, -0.3) : turn(toSun, 0.32, -0.02) };
+    return { scene: "space", position, direction: centered ? toSun : turn(toSun, 0.32, -0.02) };
   }
   // The black hole.
   const from = previous.clone().sub(BLACK_HOLE_POSITION).normalize();
   const position = BLACK_HOLE_POSITION.clone().addScaledVector(from, 9000);
   const toHole = BLACK_HOLE_POSITION.clone().sub(position).normalize();
-  return { scene: "space", position, direction: tall ? turn(toHole, 0, -0.26) : turn(toHole, 0.22, 0) };
+  return { scene: "space", position, direction: centered ? toHole : turn(toHole, 0.22, 0) };
 }
 
-function surfacePose(stop: Stop, tall: boolean): StopPose | null {
+function surfacePose(stop: Stop, centered: boolean): StopPose | null {
   if (!stop.category || !stop.project) return null;
   const world = worlds[stop.category];
   const project = getProject(stop.category, stop.project);
   const view = project ? world.hoverViews[projectsIn(stop.category).indexOf(project)] : undefined;
   if (!view) return null;
   const position = new Vector3(...view.position);
-  const direction = new Vector3(...(tall ? view.lookAtTall : view.lookAt)).sub(position).normalize();
+  const direction = new Vector3(...(centered ? view.lookAtCentered : view.lookAt)).sub(position).normalize();
   return { scene: stop.category, position, direction };
 }
 
@@ -220,11 +237,12 @@ function fall(a: StopPose): Leg {
 
 export type Track = { pose: (f: number, out: Pose) => Pose; stopPoses: StopPose[]; last: number };
 
-export function buildTrack(stops: Stop[], tall: boolean): Track {
+/** `centered`: each subject in the middle of the view (phones), or beside the window text (desktop). */
+export function buildTrack(stops: Stop[], centered: boolean): Track {
   const poses: StopPose[] = [];
   let previous = new Vector3();
   for (const stop of stops) {
-    const pose = surfacePose(stop, tall) ?? spacePose(stop, previous, tall);
+    const pose = surfacePose(stop, centered) ?? spacePose(stop, previous, centered);
     poses.push(pose);
     if (pose.scene === "space") previous = pose.position;
     else if (stop.category) previous = planetPosition(stop.category);

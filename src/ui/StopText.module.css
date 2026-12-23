@@ -8,6 +8,18 @@
   font-size: clamp(2.2rem, 4.6vw, 4rem);
 }
 
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .heading {
+  font-size: clamp(1.75rem, 8vw, 2.25rem);
+}
+
+/* Phones: the links share a row where they fit, so the ship screen holds the whole stop. */
+:global(html[data-flight="on"]:not([data-layout="desktop"])) :is(.links, .actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: 0.5rem;
+}
+
 .links,
 .capabilities {
   list-style: none;
@@ -44,31 +56,6 @@
   margin: 0.5rem 0 0;
   line-height: 1.55;
   color: var(--glass-text-2);
-}
-
-/* The sun's passages share one place on the main screen and replace each other. */
-:global(html[data-flight="on"]) .passages {
-  display: grid;
-  align-items: start;
-  height: 100%;
-}
-
-/* Every passage takes the same place, under the heading; the flight fades one into the next. */
-:global(html[data-flight="on"]) .passage {
-  grid-area: 1 / 1;
-  margin: 0;
-}
-
-:global(html[data-flight="on"]:not([data-flight-ready])) .passage:not(:first-child) {
-  visibility: hidden;
-}
-
-.passage + .passage {
-  margin-top: 1.25rem;
-}
-
-:global(html[data-flight="on"]) .passage + .passage {
-  margin-top: 0;
 }
 
 /* A role held, not a thing built: set apart from the description. */

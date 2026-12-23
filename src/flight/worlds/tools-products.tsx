@@ -428,7 +428,7 @@ function ToolsProductsSurface({ projects, detail }: { projects: Project[]; detai
 const view = (hover: Vector3, target: Vector3, y: number) => ({
   position: [hover.x, hover.y, hover.z] as [number, number, number],
   lookAt: [target.x + (hover.x - target.x) * 0.35, y, target.z] as [number, number, number],
-  lookAtTall: [target.x, y - 6, target.z] as [number, number, number],
+  lookAtCentered: [target.x, y - 6, target.z] as [number, number, number],
 });
 
 export const toolsProducts: World = {
@@ -446,6 +446,7 @@ export const toolsProducts: World = {
     },
   },
   Surface: ToolsProductsSurface,
+  exposure: 1.0,
   sun: SUN,
   hoverViews: [view(HOVER[0], ENGINE, 14), view(HOVER[1], PRESS, 18)],
   // Down through the dust into the canyon from behind, then along the floor.

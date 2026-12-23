@@ -93,32 +93,23 @@
 /* Darkens the scene behind a block of text, softly, with no visible edge. */
 .scrim {
   position: absolute;
-  inset: -40% -30%;
+  inset: -55% -40%;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(closest-side, rgb(2 4 8 / 0.8), rgb(2 4 8 / 0.62) 68%, transparent);
-  mask-image: radial-gradient(closest-side, #000 62%, transparent);
+  /* Dark under the text, fading out slowly, so over a bright sky it reads as shade rather than a shape. */
+  background: radial-gradient(closest-side, rgb(2 4 8 / 0.78), rgb(2 4 8 / 0.66) 40%, rgb(2 4 8 / 0.3) 70%, rgb(2 4 8 / 0.08) 88%, transparent);
 }
 
 /*
  * In flight the text is a heads-up display on the canopy: lit from within in
- * DV mint, drawn in fine scan lines, and set back along the curve of the
- * glass. A ruled scale runs down its left edge, as on a sight.
+ * DV mint and set back along the curve of the glass. A ruled scale runs down
+ * its left edge, as on a sight. On phones it sits on the ship screen instead.
  */
 :global(html[data-flight="on"]) .projected {
   text-shadow:
     0 0 10px rgb(156 232 221 / 0.35),
     0 1px 2px rgb(0 0 0 / 0.9),
     0 0 24px rgb(0 0 0 / 0.7);
-}
-
-/* Fine scan lines across the projection. */
-:global(html[data-flight="on"]) .projected::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(2 6 8 / 0.16) 2px 3px);
 }
 
 :global(html[data-flight="on"]) .projected .title {
@@ -139,14 +130,10 @@
   opacity: 0.55;
 }
 
-@media (max-width: 760px) {
-  :global(html[data-flight="on"]) .projected::before {
-    left: -0.7rem;
-  }
-}
-
-/* The text version has no scene to darken. */
-:global(html:not([data-flight="on"])) .scrim {
+/* The text version, and the phones' ship screen, have no scene behind the text to darken. */
+:global(html:not([data-flight="on"])) .scrim,
+:global(html:not([data-layout="desktop"])) .scrim,
+:global(html:not([data-layout="desktop"])) .projected::before {
   display: none;
 }
 
@@ -155,4 +142,16 @@
   .arrow {
     transition: none;
   }
+}
+
+/* Phones: tighter, so a whole stop fits on the ship screen. */
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .eyebrow {
+  letter-spacing: 0.14em;
+  margin-bottom: 0.5rem;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .body {
+  font-size: 1rem;
+  line-height: 1.5;
+  margin-top: 0.5rem;
 }

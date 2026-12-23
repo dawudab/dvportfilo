@@ -5,9 +5,10 @@ import { BLACK_HOLE_KEY, journey, stopForLocation } from "@/content/journey";
 import { credits } from "@/content/site";
 import { getMotion, setMotion, subscribeMotion } from "@/flight/motion";
 import { getSound, resumeSound, setSound, subscribeSound } from "@/flight/sound";
-import { closePage, flight, getShared, setShared, subscribeShared, type ScreenPage } from "@/flight/state";
+import { closePage, dropPage, flight, getShared, openPage, subscribeShared, type ScreenPage } from "@/flight/state";
 import { type Control, controls } from "./controls";
 import { FlyLink } from "./FlyLink";
+import { getLayout, subscribeLayout, usesDashboard } from "./layout";
 import { Pager } from "./Pager";
 import { ContactLines } from "./StopText";
 import glass from "./glass.module.css";
@@ -16,54 +17,68 @@ import styles from "./Dashboard.module.css";
 const pageId = (page: ScreenPage) => `screen-${page}`;
 
 /**
- * The dashboard: a key on the console for each control, and the pages its
- * main screen shows. Their text is real HTML, placed on the keys and the
- * screen by cockpit/surfaces.ts. In the text version the controls are the
- * page's plain navigation, with contact details, star map and credits in full.
+ * The flight's controls and the pages they open. On desktop each control is a
+ * key on the console and the pages show on its main screen, both placed by
+ * cockpit/surfaces.ts. On phones the controls sit on a bar under the ship
+ * screen (the rest in its Menu page) and a page rises over the ship screen.
+ * In the text version the controls are the page's plain navigation, with
+ * contact details, star map and credits in full.
  */
 export function Dashboard() {
   const page = useSyncExternalStore(subscribeShared, () => getShared().page, () => "flight" as const);
-  const look = useSyncExternalStore(subscribeShared, () => getShared().look, () => "window" as const);
-  const keys = useRef<Record<string, HTMLElement | null>>({});
+  const dashboard = usesDashboard(useSyncExternalStore(subscribeLayout, getLayout, () => "desktop" as const));
+  const opener = useRef<HTMLElement | null>(null);
+  const restoreFocus = useRef(false);
   useEffect(resumeSound, []);
 
-  // Looking at an opened page gives it focus. Escape looks back up and hands
-  // focus to what opened it. Scrolling does the same, except on a stop's
-  // details, which scrolling advances: they close as the ship leaves the stop.
+  // An opened page takes focus; closing it with Escape or Close hands focus
+  // back to what opened it. On desktop scrolling the flight on closes it too;
+  // on phones the page covers the flight, which waits underneath.
   useEffect(() => {
-    if (look !== "dash" || page === "flight") return;
-    const shown =
-      page === "details" ? document.querySelector<HTMLElement>("[data-details][data-shown]") : page === "menu" ? keys.current[controls[0].id] : document.getElementById(pageId(page));
-    const opener =
-      page === "details"
-        ? document.querySelector<HTMLElement>(`[aria-controls="${shown?.id}"]`)
-        : keys.current[controls.find((c) => (c.kind === "page" && c.page === page) || (page === "menu" && c.kind === "look"))!.id];
-    shown?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      closePage();
-      // On portrait screens a key on the main screen goes with the menu: focus returns to Dash.
-      (opener?.checkVisibility({ visibilityProperty: true }) ? opener : keys.current.dash)?.focus({ preventScroll: true });
+    const root = document.documentElement;
+    root.toggleAttribute("data-page-open", page !== "flight");
+    if (page === "flight") {
+      // Once closed (on phones, after Back has taken its history entry), so the opener is showing again.
+      if (restoreFocus.current) opener.current?.focus({ preventScroll: true });
+      restoreFocus.current = false;
+      opener.current = null;
+      return;
+    }
+    opener.current ??= document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // The flight marks which stop's details to show on its next frame, so wait for it.
+    let frame = 0;
+    const focusShown = () => {
+      const shown = page === "details" ? document.querySelector<HTMLElement>("[data-details][data-shown]") : document.getElementById(pageId(page));
+      if (shown) shown.focus({ preventScroll: true });
+      else frame = requestAnimationFrame(focusShown);
     };
+    focusShown();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
-    if (page !== "details") window.addEventListener("scroll", closePage, { passive: true });
+    if (dashboard) window.addEventListener("scroll", closePage, { passive: true });
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", closePage);
     };
-  }, [page, look]);
+  }, [page, dashboard]);
+
+  function close() {
+    restoreFocus.current = true;
+    closePage();
+  }
 
   return (
     <>
-      {/* On portrait screens, the keys but Dash show on the main screen while it shows the menu. */}
-      <nav className={styles.dashboard} aria-label="Cockpit" data-menu={page === "menu" || undefined}>
+      <nav className={styles.dashboard} aria-label="Cockpit">
         <ul className={styles.keys}>
           {controls.map((control) => (
             <li
               key={control.id}
-              className={`${styles.key} ${control.kind === "look" ? styles.look : ""}`}
+              className={styles.key}
+              data-phone={control.phone}
               data-flight-only={control.kind !== "fly" || undefined}
-              data-surface={`key-${control.id}`}
+              data-surface={control.kind === "menu" ? undefined : `key-${control.id}`}
               onPointerEnter={() => (flight.keys.lit = control.id)}
               onPointerLeave={() => (flight.keys = { lit: null, pressed: null })}
               onFocus={() => (flight.keys.lit = control.id)}
@@ -71,12 +86,13 @@ export function Dashboard() {
               onPointerDown={() => (flight.keys.pressed = control.id)}
               onPointerUp={() => (flight.keys.pressed = null)}
             >
-              <Key control={control} page={page} look={look} ref={(el) => void (keys.current[control.id] = el)} />
+              <ControlButton control={control} page={page} />
             </li>
           ))}
         </ul>
       </nav>
-      <div className={styles.screen} data-surface="screen" data-open={(page !== "flight" && page !== "details" && page !== "menu") || undefined}>
+      <div className={styles.shipScreen} aria-hidden="true" data-flight-only />
+      <div className={styles.screen} data-surface="screen" data-open={(page !== "flight" && page !== "details") || undefined}>
         <section id={pageId("contact")} className={styles.page} tabIndex={-1} aria-label="Contact" hidden={page !== "contact"}>
           <Pager>
             <p className={glass.eyebrow}>Contact DV Labs</p>
@@ -96,51 +112,60 @@ export function Dashboard() {
             ))}
           </Pager>
         </section>
+        <nav id={pageId("menu")} className={styles.page} tabIndex={-1} aria-label="Menu" hidden={page !== "menu"} data-flight-only>
+          <p className={glass.eyebrow}>Menu</p>
+          <ul className={styles.menu}>
+            {controls
+              .filter((c) => c.phone === "menu")
+              .map((control) => (
+                <li key={control.id}>
+                  <ControlButton control={control} page={page} />
+                </li>
+              ))}
+          </ul>
+        </nav>
       </div>
+      <button type="button" className={styles.close} hidden={page === "flight"} onClick={close} data-flight-only>
+        Close
+      </button>
     </>
   );
 }
 
-function Key({ control, page, look, ref }: { control: Control; page: ScreenPage; look: "window" | "dash"; ref: (el: HTMLElement | null) => void }) {
+function ControlButton({ control, page }: { control: Control; page: ScreenPage }) {
   const motion = useSyncExternalStore(subscribeMotion, getMotion, () => "on");
   const sound = useSyncExternalStore(subscribeSound, getSound, () => "off");
   if (control.kind === "fly") {
     return (
-      // Flying away closes any page on the screen.
-      <span className={styles.fill} onClickCapture={closePage}>
-        <FlyLink stop={control.stop} href={control.href} className={styles.label} ref={ref}>
+      // Flying away closes any open page.
+      <span className={styles.fill} onClickCapture={dropPage}>
+        <FlyLink stop={control.stop} href={control.href} className={styles.label}>
           {control.label}
         </FlyLink>
       </span>
     );
   }
-  if (control.kind === "page") {
-    const open = page === control.page;
+  if (control.kind === "page" || control.kind === "menu") {
+    const target = control.kind === "menu" ? "menu" : control.page;
+    const open = page === target;
     return (
-      <button ref={ref} type="button" className={styles.label} aria-expanded={open} aria-controls={pageId(control.page)} onClick={() => (open ? closePage() : setShared({ page: control.page, look: "dash" }))}>
-        {control.label}
-      </button>
-    );
-  }
-  if (control.kind === "look") {
-    const down = look === "dash";
-    return (
-      <button ref={ref} type="button" className={styles.label} aria-expanded={down} onClick={() => (down ? closePage() : setShared({ page: "menu", look: "dash" }))}>
+      <button type="button" className={styles.label} aria-expanded={open} aria-controls={pageId(target)} onClick={() => (open ? closePage() : openPage(target))}>
         {control.label}
       </button>
     );
   }
   const [value, set] = control.setting === "motion" ? [motion, setMotion] : [sound, setSound];
   return (
-    <button ref={ref} type="button" className={styles.label} aria-pressed={value === "on"} onClick={() => set(value === "on" ? "off" : "on")}>
+    <button type="button" className={styles.label} aria-pressed={value === "on"} onClick={() => set(value === "on" ? "off" : "on")}>
       {control.label} {value}
     </button>
   );
 }
 
 /**
- * The star map: every destination, as plain links. On the main screen, with
- * the system's hologram above the dashboard; choosing a destination flies there.
+ * The star map: every destination, as plain links, each planet followed by
+ * its landmarks. On desktop the system's hologram rises above the dashboard
+ * while it is open; choosing a destination flies there.
  */
 function StarMap({ open }: { open: boolean }) {
   const stops = journey();
@@ -153,9 +178,11 @@ function StarMap({ open }: { open: boolean }) {
         <ul className={styles.destinations}>
           {stops.map((stop) => (
             <li key={stop.key} className={stop.scene === "project" ? styles.landmark : undefined} data-flight-only={stop.key === BLACK_HOLE_KEY || undefined}>
-              <FlyLink stop={stop.key} href={stop.href} project={stop.project}>
-                <span aria-current={here === stop.key ? "location" : undefined}>{stop.label}</span>
-              </FlyLink>
+              <span onClickCapture={dropPage}>
+                <FlyLink stop={stop.key} href={stop.href} project={stop.project}>
+                  <span aria-current={here === stop.key ? "location" : undefined}>{stop.label}</span>
+                </FlyLink>
+              </span>
             </li>
           ))}
         </ul>

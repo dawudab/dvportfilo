@@ -1,0 +1,23 @@
+{
+  "$comment": "Every file each world loads, at each tier. One list: scripts/build-assets.mjs builds them from assets-src/ into public/ at `files` (with `extensions` by kind), the flight loads and frees them by it, and tests/budgets.spec.ts holds them to the budgets (bytes). width: the largest edge, in pixels, per tier. kind: color (sRGB, compact), data (linear, compact), normal (linear, high quality), sky (sRGB, high quality: the upper half and `below` (a fraction of the full height) under the horizon), light (a small HDR for lighting), model (a glTF scene).",
+  "files": "/worlds/{world}/{name}.{tier}.{ext}",
+  "extensions": { "model": "glb", "light": "hdr", "other": "ktx2" },
+  "budgets": {
+    "start": { "phone": 5000000, "computer": 8000000 },
+    "world": { "phone": 4000000, "computer": 10000000 }
+  },
+  "worlds": {
+    "client-systems": [
+      { "name": "earth-day", "kind": "color", "source": "planet-maps/8k_earth_daymap.jpg", "width": { "phone": 2048, "computer": 4096 } },
+      { "name": "earth-night", "kind": "color", "source": "planet-maps/8k_earth_nightmap.jpg", "width": { "phone": 2048, "computer": 4096 } },
+      { "name": "earth-clouds", "kind": "data", "source": "planet-maps/8k_earth_clouds.jpg", "width": { "phone": 2048, "computer": 2048 } },
+      { "name": "sky", "kind": "sky", "source": "sky-qwantani-dusk/tonemapped.jpg", "below": 0.06, "width": { "phone": 2048, "computer": 3072 } },
+      { "name": "sky-light", "kind": "light", "source": "sky-qwantani-dusk/qwantani_dusk_2_puresky_1k.hdr", "width": { "phone": 128, "computer": 128 } },
+      { "name": "asphalt-color", "kind": "color", "source": "asphalt/aerial_asphalt_01_diff_2k.jpg", "width": { "phone": 1024, "computer": 2048 } },
+      { "name": "concrete-color", "kind": "color", "source": "concrete/concrete_layers_02_diff_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
+      { "name": "concrete-normal", "kind": "normal", "source": "concrete/concrete_layers_02_nor_gl_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
+      { "name": "concrete-arm", "kind": "data", "source": "concrete/concrete_layers_02_arm_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
+      { "name": "towers", "kind": "model", "source": "city-towers/scene.gltf", "width": { "phone": 512, "computer": 1024 } }
+    ]
+  }
+}

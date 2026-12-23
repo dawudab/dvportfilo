@@ -3,3 +3,11 @@
   inset: 0;
   z-index: 0;
 }
+
+/* Phones draw the 3D only in the view, above or beside the ship screen: fewer pixels, so each can be sharper. */
+:global(html:not([data-layout="desktop"])) .layer {
+  right: auto;
+  bottom: auto;
+  width: var(--view-w);
+  height: var(--view-h);
+}

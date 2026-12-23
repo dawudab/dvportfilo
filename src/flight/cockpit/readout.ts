@@ -52,7 +52,9 @@ export function computeReadout(input: ReadoutInput): InstrumentReadout {
   const here = Math.min(Math.round(f), last);
   const holding = Math.abs(f - here) < 0.04 && Math.abs(velocity) < 0.05;
   const ahead = Math.min(Math.max(velocity < 0 ? Math.floor(f) : Math.ceil(f), 0), last);
-  const target = holding ? stops[here] : stops[ahead];
+  // Held at a stop, the window names it: the screen shows where the ship goes next (from the black hole, home).
+  const target = holding ? (stops[here + 1] ?? stops[0]) : stops[ahead];
+  const number = (stop: Stop) => `${stops.indexOf(stop) + 1}/${stops.length}`;
 
   // The screens wake one after another at launch; otherwise they follow the ship's power.
   const wake = (delay: number) => (input.launch >= 0 ? clamp01((input.launch - delay) / 0.5) : 1);
@@ -67,11 +69,9 @@ export function computeReadout(input: ReadoutInput): InstrumentReadout {
   const kmps = speed / 100;
   return {
     power,
-    status: p < 0.5 ? "STANDBY" : holding ? "HOLDING AT" : "DESTINATION",
+    status: p < 0.5 ? "STANDBY" : holding ? `STOP ${number(stops[here])} · NEXT` : `DESTINATION · ${number(target)}`,
     destination: p < 0.5 ? "SYSTEMS OFFLINE" : target.label,
     detail: p < 0.5 ? null : (target.detail ?? null),
-    stopNumber: stops.indexOf(target) + 1,
-    stopCount: stops.length,
     speed: surface
       ? { value: String(Math.round(speed)), unit: speed < 3 ? "M/S · HOVER" : "M/S", fraction: clamp01(speed / 400) }
       : { value: kmps < 10 ? kmps.toFixed(1) : String(Math.round(kmps)), unit: kmps < 0.05 ? "KM/S · DRIFT" : "KM/S", fraction: clamp01(kmps / 120) },

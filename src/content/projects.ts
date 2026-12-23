@@ -59,6 +59,7 @@ const allProjects: Project[] = [
     // Quoted from the public DV Labs case study.
     problem:
       "Member inquiries, trainer discovery, scheduling, day-pass access, and customer information each lived as a separate step. Interested people had to jump between channels to get a simple answer or book time.",
+    summary: "A connected member portal inside the club’s own website.",
     whatBuilt:
       "A mobile-optimized member portal embedded directly into the existing MPK Fitness Club website, so the club kept its site while gaining a connected member experience behind one entry point.",
     capabilities: [
@@ -101,6 +102,7 @@ const allProjects: Project[] = [
     category: "tools-products",
     title: "DV Labs",
     stage: "Live",
+    summary: "Derrick’s software and automation studio in Atlanta.",
     whatBuilt:
       "Derrick’s software and automation studio in Atlanta. It builds booking systems, customer portals, storefronts, and custom apps for businesses.",
     artifact: {
@@ -124,6 +126,7 @@ const allProjects: Project[] = [
     category: "tools-products",
     title: "Praxis",
     stage: "Beta",
+    summary: "Read, discuss, review and publish books in one place.",
     whatBuilt: "DV Publishing Suite for reading, discussing, reviewing, and publishing books and manuscripts.",
     artifact: {
       kind: "image",
@@ -146,6 +149,7 @@ const allProjects: Project[] = [
     category: "creative-games",
     title: "Rookwild",
     stage: "Playable browser build",
+    summary: "A living-world adventure you can play in the browser.",
     whatBuilt: "A living-world adventure. Try its current movement, crafting, and combat loop.",
     artifact: {
       kind: "image",
@@ -168,6 +172,7 @@ const allProjects: Project[] = [
     category: "concept-lab",
     title: "Matterline",
     stage: "Guided demo",
+    summary: "A client portal and attorney workspace that share one record.",
     whatBuilt: "A client portal and attorney review workspace connected by one matter-linked record.",
     artifact: {
       kind: "image",
@@ -190,6 +195,7 @@ const allProjects: Project[] = [
     category: "concept-lab",
     title: "Afterhop",
     stage: "Prototype",
+    summary: "A prototype for passing event crew updates between nearby phones.",
     whatBuilt:
       "Explores passing short, non-urgent event crew updates between nearby phones. Delivery is not guaranteed and testing on real devices is still pending.",
     artifact: {
@@ -215,6 +221,7 @@ const allProjects: Project[] = [
     stage: "30-day pilot",
     // A role, not something Derrick built. DevBrief's site doesn't name him, so its link is not shown as proof of the role.
     role: "Lead Marketer, Research & Development",
+    summary: "Turns code changes into client-ready updates.",
     whatBuilt: "Turns GitHub code changes into plain-English, client-ready updates.",
     artifact: {
       kind: "image",
@@ -274,6 +281,3 @@ export function formatDate(iso: string): string {
   ];
   return `${d} ${months[m - 1]} ${y}`;
 }
-
-/** Whether a project has more to say than its window text: its details, on the dashboard's main screen. */
-export const hasDetails = (project: Project) => Boolean(project.problem || project.capabilities || project.launchURL);

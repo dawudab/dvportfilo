@@ -238,12 +238,13 @@ export const partnerships: World = {
     },
   },
   Surface: PartnershipsSurface,
+  exposure: 0.95,
   sun: SUN,
   hoverViews: [
     {
       position: [HOVER.x, HOVER.y, HOVER.z],
       lookAt: [TOWER.x + (HOVER.x - TOWER.x) * 0.35, 100, TOWER.z],
-      lookAtTall: [TOWER.x, 84, TOWER.z],
+      lookAtCentered: [TOWER.x, 84, TOWER.z],
     },
   ],
   entryPath: [

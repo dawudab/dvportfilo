@@ -1,8 +1,8 @@
 "use client";
 
 import { useGLTF } from "@react-three/drei";
-import { useFrame, useThree } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   CanvasTexture,
   Color,
@@ -22,8 +22,9 @@ import { flight, getShared } from "../state";
 import { getMotion } from "../motion";
 import { getSound } from "../sound";
 import { controls } from "@/ui/controls";
+import { getLayout, subscribeLayout, usesDashboard } from "@/ui/layout";
 import { createInstrumentCanvas, drawInstruments } from "./instruments";
-import { createSurfaces } from "./surfaces";
+import { clearSurfaces, createSurfaces } from "./surfaces";
 import { computeReadout, type ReadoutInput } from "./readout";
 
 /**
@@ -33,8 +34,6 @@ import { computeReadout, type ReadoutInput } from "./readout";
  * turned half around and placed with the pilot's eye at the camera.
  */
 const PILOT_EYE = definition.eye;
-/** On tall screens the pilot sits higher, so the console takes less of the view. */
-const TALL_SCREEN_LIFT = definition.tallScreenLift;
 /** The pilot looks slightly down into the dashboard, so its screens stay in view. */
 const SEAT_PITCH = 0.05;
 
@@ -44,7 +43,7 @@ const REDRAW = 0.1;
 /**
  * How the cockpit moves against the camera: it lags a turn slightly, stretches
  * in the black hole's pull, and stays put while the pilot leans toward the
- * main screen (0..1).
+ * main screen on desktop (0..1).
  */
 export type CockpitMotion = { lag: { x: number; y: number; z: number }; stretch: number; lean: number };
 
@@ -55,7 +54,8 @@ const KEY_WAKE = { start: 0.8, step: 0.12, flash: 0.4 };
 
 export function Cockpit({ url, readout, motion }: { url: string; readout: () => Omit<ReadoutInput, "launch" | "power" | "f" | "velocity">; motion: CockpitMotion }) {
   const { scene } = useGLTF(url);
-  const tall = useThree((s) => s.size.width / s.size.height < 0.8);
+  // Phones show only the canopy around the view: the ship screen below it replaces the dashboard.
+  const dashboard = usesDashboard(useSyncExternalStore(subscribeLayout, getLayout, () => "desktop" as const));
 
   const { model, screenTexture, lamps, keys } = useMemo(() => {
     const model = scene.clone(true);
@@ -103,12 +103,19 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
     return { model, screenTexture, lamps, keys };
   }, [scene]);
 
+  // The dashboard's text follows it on desktop; phones lay the same text out in the page.
+  const surfaces = useMemo(() => (dashboard ? createSurfaces() : null), [dashboard]);
+  useEffect(() => {
+    // Parts marked by scripts/build-cockpit.mjs: the console, its screens and keys.
+    model.traverse((object) => object.userData.dashboard && (object.visible = dashboard));
+    if (!dashboard) clearSurfaces();
+  }, [model, keys, dashboard]);
+
   const group = useRef<Group>(null);
   const sweep = useRef<PointLight>(null);
   const lastDraw = useRef({ time: -1, key: "" });
   const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue("--font-text").trim() || "sans-serif", []);
 
-  const surfaces = useMemo(() => createSurfaces(), []);
   const lean = useRef<Group>(null);
   const leanMove = useRef<Group>(null);
   useFrame((state, delta) => {
@@ -116,14 +123,13 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
     lamps.forEach((lamp) => (lamp.emissiveIntensity = 0.15 + flight.power * 0.85));
     // Keys: backlit with the ship's power, bright when lit, pressed in while held or latched on.
     // At launch they wake one after another, left to right, with the sweep of light.
-    const { page, look } = getShared();
+    const { page } = getShared();
     const ease = flight.motion ? 1 - Math.exp(-14 * Math.min(delta, 0.1)) : 1;
     keys.forEach((key, i) => {
       const control = controls.find((c) => c.id === key.name);
       const on =
         (control?.kind === "page" && control.page === page) ||
-        (control?.kind === "switch" && (control.setting === "motion" ? getMotion() : getSound()) === "on") ||
-        (control?.kind === "look" && look === "dash");
+        (control?.kind === "switch" && (control.setting === "motion" ? getMotion() : getSound()) === "on");
       const glow = flight.keys.lit === key.name ? 1 : on ? 0.7 : 0.12;
       const wake = flight.launch >= 0 ? flight.launch - KEY_WAKE.start - i * KEY_WAKE.step : 1;
       const flash = wake > 0 && wake < KEY_WAKE.flash ? Math.sin((Math.PI * wake) / KEY_WAKE.flash) : 0;
@@ -131,12 +137,10 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
       key.travel += ((flight.keys.pressed === key.name || on ? 1 : 0) - key.travel) * ease;
       key.material.emissiveIntensity = key.glow * 0.6;
       key.mesh.position.z = key.rest + key.travel * KEY_TRAVEL;
-      // The Dash key is for portrait screens only.
-      key.mesh.visible = tall || control?.kind !== "look";
     });
     // Leaning toward the main screen: the cockpit stays put while the view moves (see FlightCanvas).
     if (lean.current && leanMove.current) {
-      const { pitch, move } = definition.lean[tall ? "tall" : "wide"];
+      const { pitch, move } = definition.lean;
       lean.current.rotation.x = pitch * motion.lean;
       leanMove.current.position.set(-move[0] * motion.lean, -move[1] * motion.lean, -move[2] * motion.lean);
     }
@@ -145,7 +149,7 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
       group.current.scale.set(1 - motion.stretch * 0.15, 1 - motion.stretch * 0.1, 1 + motion.stretch * 1.4);
     }
     // Text on the glass sits on the canopy's surfaces.
-    surfaces(model, state.camera as PerspectiveCamera, state.size.width, state.size.height, tall, motion.lean);
+    surfaces?.(model, state.camera as PerspectiveCamera, state.size.width, state.size.height);
     // At launch, a band of light sweeps across the dashboard as the systems come on.
     if (sweep.current) {
       const s = flight.launch >= 0 ? (flight.launch - 0.8) / 1.0 : -1;
@@ -153,7 +157,7 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
       sweep.current.position.x = -0.6 + 1.2 * s;
       sweep.current.intensity = Math.sin(Math.PI * Math.min(Math.max(s, 0), 1)) * 2.5;
     }
-    if (time - lastDraw.current.time < REDRAW) return;
+    if (!dashboard || time - lastDraw.current.time < REDRAW) return;
     const r = computeReadout({ ...readout(), f: flight.f, velocity: flight.velocity, launch: flight.launch, power: flight.power });
     // A page opened on the main screen replaces its flight page.
     if (getShared().page !== "flight") r.power[1] = 0;
@@ -169,7 +173,7 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
       <group ref={lean}>
         <group ref={leanMove}>
           <group ref={group} rotation={[SEAT_PITCH, Math.PI, 0]}>
-            <primitive object={model} position={[-PILOT_EYE[0], -PILOT_EYE[1] - (tall ? TALL_SCREEN_LIFT : 0), -PILOT_EYE[2]]} />
+            <primitive object={model} position={[-PILOT_EYE[0], -PILOT_EYE[1] - (dashboard ? 0 : definition.phoneLift), -PILOT_EYE[2]]} />
           </group>
         </group>
       </group>

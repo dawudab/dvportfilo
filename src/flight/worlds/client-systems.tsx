@@ -1,46 +1,60 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
+  Euler,
   InstancedBufferAttribute,
-  type InstancedMesh,
+  InstancedMesh,
+  type Material,
   Matrix4,
+  type Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
   PlaneGeometry,
   Quaternion,
   ShaderMaterial,
   Shape,
+  type Texture,
   Vector3,
 } from "three";
 import type { Project } from "@/content/types";
 import { noiseGLSL } from "../shaders/noise";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
-import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, SkyDome, worldMaterial as baseMaterial } from "./atmosphere";
+import { assetEntry, type WorldAssets } from "./assets";
+import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, SkyDome, WorldFog, worldMaterial as baseMaterial } from "./atmosphere";
 import { LandmarkScreen, SignalBeam, useLandmark } from "./Landmark";
 import type { World } from "./types";
 
 /**
- * Client Systems: a lit coastal city at dusk. The sea lies to the left, the
- * city climbs inland to the right, and each client is a distinct building.
- * Units are meters. The ship faces +z, so screen-right is -x.
+ * Client Systems: a lit coastal city at dusk under a real sky. The sea lies to
+ * the left, the city climbs inland to the right, and each client is a distinct
+ * building. Near the ship the towers are real models; farther off, lit blocks
+ * that the haze swallows. Units are meters. The ship faces +z, so screen-right is -x.
  */
 
-const SUN = new Vector3(1.15, 0.07, 1).normalize();
+/** Toward the glow where the sun has set in the sky image (its brightest point, measured from the HDR). */
+const SUN = new Vector3(0.824, 0.21, 0.526).normalize();
+/** How bright the sky image shows: dimmed from the file, so the sky is deep dusk and the city's lights carry the scene. */
+const SKY_GAIN = 0.55;
+/** Colors read from the sky image (linear light), at the same brightness, so the haze and the sky agree. */
 const AIR: Atmosphere = {
   sun: SUN,
-  hazeCool: new Color("#34465e"),
-  hazeWarm: new Color("#c9896a"),
+  hazeCool: new Color(0.15, 0.13, 0.2).multiplyScalar(SKY_GAIN),
+  hazeWarm: new Color(0.66, 0.4, 0.4).multiplyScalar(SKY_GAIN),
   fogDensity: 0.00042,
-  zenith: new Color(0.035, 0.07, 0.15),
-  upper: new Color(0.09, 0.17, 0.29),
-  sunset: new Color(0.98, 0.66, 0.42),
+  zenith: new Color(0.19, 0.22, 0.41).multiplyScalar(SKY_GAIN),
+  upper: new Color(0.26, 0.28, 0.45).multiplyScalar(SKY_GAIN),
+  sunset: new Color(1, 0.76, 0.64).multiplyScalar(SKY_GAIN),
 };
+/** Model towers stand within this distance of the ship's hover point; blocks beyond. */
+const NEAR = 1700;
 const HALL_POSITION = new Vector3(-95, 0, 190);
 const SHIP_HOVER = new Vector3(0, 26, 0);
 
@@ -55,28 +69,37 @@ function worldMaterial(fragmentBody: string, extra: Record<string, { value: unkn
   return baseMaterial(AIR, fragmentBody, extra);
 }
 
+/**
+ * The sky image, looked up by direction: equirectangular, cropped below the
+ * horizon by the build (assets.json `below`). Without the file, the plain sky.
+ * Sampled at full size: a smooth sky needs no smaller copies, and their seam would show.
+ */
+const SKY_LOOKUP = /* glsl */ `
+  uniform sampler2D uSky;
+  uniform float uSkyBelow, uSkyGain, uHasSky;
+  vec3 sky(vec3 dir) {
+    if (uHasSky < 0.5) return skyColor(dir);
+    float u = atan(dir.z, dir.x) / 6.2831853 + 0.5;
+    float v = (0.5 - asin(clamp(dir.y, -1.0, 1.0)) / 3.1415927) / (0.5 + uSkyBelow);
+    return textureLod(uSky, vec2(u, min(v, 1.0)), 0.0).rgb * uSkyGain;
+  }
+`;
+function skyUniforms(texture: Texture | undefined) {
+  return { uSky: { value: texture ?? null }, uSkyBelow: { value: assetEntry("client-systems", "sky")?.below ?? 0 }, uSkyGain: { value: SKY_GAIN }, uHasSky: { value: texture ? 1 : 0 } };
+}
+
 const SKY = /* glsl */ `
+  ${SKY_LOOKUP}
   void main() {
-    vec3 dir = normalize(vWorld - cameraPosition);
-    vec3 col = skyColor(dir);
-    // Long, thin clouds low over the horizon, lit from beneath by the sun.
-    float band = smoothstep(0.015, 0.05, dir.y) * (1.0 - smoothstep(0.12, 0.26, dir.y));
-    vec3 q = vec3(dir.x / (dir.y + 0.1), dir.y * 30.0, dir.z / (dir.y + 0.1));
-    float cloud = smoothstep(0.5, 0.75, fbm(q * vec3(1.4, 1.0, 1.4))) * band;
-    float toSun = max(dot(dir, uSun), 0.0);
-    vec3 cloudColor = mix(vec3(0.12, 0.13, 0.17), vec3(0.95, 0.55, 0.33), pow(toSun, 4.0));
-    col = mix(col, cloudColor, cloud * 0.85);
-    // The first stars of the evening.
-    float star = step(0.9965, hash13(floor(dir * 700.0))) * smoothstep(0.35, 0.9, dir.y);
-    col += vec3(0.7, 0.75, 0.85) * star * 0.5;
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(sky(normalize(vWorld - cameraPosition)), 1.0);
   }`;
 
-function Sea() {
+function Sea({ skyTexture }: { skyTexture?: Texture }) {
   const material = useMemo(
     () =>
       worldMaterial(
         /* glsl */ `
+        ${SKY_LOOKUP}
         uniform float uTime;
         float waves(vec2 p) {
           return valueNoise(vec3(p * 0.06, uTime * 0.35)) * 0.6 + valueNoise(vec3(p * 0.21, uTime * 0.6)) * 0.4;
@@ -89,12 +112,12 @@ function Sea() {
           vec3 r = reflect(-v, n);
           r.y = abs(r.y);
           float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-          vec3 col = mix(vec3(0.012, 0.045, 0.07), skyColor(r), fresnel);
+          vec3 col = mix(vec3(0.012, 0.03, 0.05), sky(r), fresnel);
           gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
         }`,
-        { uTime: { value: 0 } },
+        { uTime: { value: 0 }, ...skyUniforms(skyTexture) },
       ),
-    [],
+    [skyTexture],
   );
   useDispose(material);
   useFrame((state) => {
@@ -107,7 +130,7 @@ function Sea() {
   );
 }
 
-function Land() {
+function Land({ asphalt }: { asphalt?: Texture }) {
   const shape = useMemo(() => {
     // Shape space is (x, -z), then laid flat.
     const s = new Shape();
@@ -120,10 +143,15 @@ function Land() {
   }, []);
   const material = useMemo(
     () =>
-      worldMaterial(/* glsl */ `
+      worldMaterial(
+        /* glsl */ `
+        uniform sampler2D uAsphalt;
+        uniform float uHasAsphalt;
         void main() {
           float ground = fbm(vec3(vWorld.xz * 0.004, 0.0));
           vec3 col = mix(vec3(0.018, 0.02, 0.025), vec3(0.045, 0.045, 0.045), ground);
+          // Real asphalt, a tile every 30 m, in the dim light after sunset.
+          if (uHasAsphalt > 0.5) col = texture2D(uAsphalt, vWorld.xz / 30.0).rgb * mix(0.22, 0.32, ground);
           // Streets every 60 m, lit warm along their edges.
           vec2 cell = abs(fract(vWorld.xz / 60.0) - 0.5) * 60.0;
           float street = 1.0 - smoothstep(4.0, 5.0, min(cell.x, cell.y));
@@ -131,8 +159,10 @@ function Land() {
           col = mix(col, vec3(0.05, 0.05, 0.055), street);
           col += vec3(1.0, 0.62, 0.32) * edge * 0.18;
           gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
-        }`),
-    [],
+        }`,
+        { uAsphalt: { value: asphalt ?? null }, uHasAsphalt: { value: asphalt ? 1 : 0 } },
+      ),
+    [asphalt],
   );
   useDispose(material);
   return (
@@ -172,39 +202,39 @@ function Hills() {
   return <mesh geometry={geometry} material={material} position={[-6000, 0, 9500]} />;
 }
 
-/** The city: lit towers, densest downtown, kept clear of the landmark and the view to it. */
-function City({ count }: { count: number }) {
+/** Where the city's towers stand: densest downtown, clear of the landmark and the view to it. */
+function cityPlan(count: number) {
+  const random = seeded(42);
+  const downtown = new Vector3(-900, 0, 2600);
+  const toHall = HALL_POSITION.clone().sub(SHIP_HOVER).setY(0);
+  const towers: { position: Vector3; size: Vector3; seed: number }[] = [];
+  for (let tries = 0; towers.length < count && tries < count * 30; tries++) {
+    const z = -500 + random() * 7500;
+    const p = new Vector3(coastX(z) - 30 - Math.pow(random(), 1.4) * 4200, 0, z);
+    if (p.distanceTo(HALL_POSITION) < 120) continue;
+    // Keep the line of sight from the hover point to the hall open.
+    const rel = p.clone().sub(SHIP_HOVER).setY(0);
+    const along = rel.dot(toHall) / toHall.lengthSq();
+    if (along > 0 && along < 1.4 && rel.sub(toHall.clone().multiplyScalar(along)).length() < 75) continue;
+    const nearDowntown = Math.exp(-p.distanceTo(downtown) / 900);
+    if (random() > 0.25 + nearDowntown) continue;
+    const height = 9 + Math.pow(random(), 2.2) * 45 + nearDowntown * Math.pow(random(), 1.5) * 230;
+    towers.push({ position: p, size: new Vector3(14 + random() * 22, height, 14 + random() * 22), seed: random() });
+  }
+  return towers;
+}
+
+/** Far towers: lit blocks, drawn in one batch. */
+function Blocks({ towers }: { towers: ReturnType<typeof cityPlan> }) {
   const mesh = useRef<InstancedMesh>(null);
   const { geometry, matrices } = useMemo(() => {
     const box = new BoxGeometry(1, 1, 1);
     box.translate(0, 0.5, 0);
-    const random = seeded(42);
-    const downtown = new Vector3(-900, 0, 2600);
-    const toHall = HALL_POSITION.clone().sub(SHIP_HOVER).setY(0);
-    const scales: number[] = [];
-    const seeds: number[] = [];
-    const list: Matrix4[] = [];
     const flat = new Quaternion();
-    for (let tries = 0; list.length < count && tries < count * 30; tries++) {
-      const z = -500 + random() * 7500;
-      const p = new Vector3(coastX(z) - 30 - Math.pow(random(), 1.4) * 4200, 0, z);
-      if (p.distanceTo(HALL_POSITION) < 120) continue;
-      // Keep the line of sight from the hover point to the hall open.
-      const rel = p.clone().sub(SHIP_HOVER).setY(0);
-      const along = rel.dot(toHall) / toHall.lengthSq();
-      if (along > 0 && along < 1.4 && rel.sub(toHall.clone().multiplyScalar(along)).length() < 75) continue;
-      const nearDowntown = Math.exp(-p.distanceTo(downtown) / 900);
-      if (random() > 0.25 + nearDowntown) continue;
-      const height = 9 + Math.pow(random(), 2.2) * 45 + nearDowntown * Math.pow(random(), 1.5) * 230;
-      const size = new Vector3(14 + random() * 22, height, 14 + random() * 22);
-      list.push(new Matrix4().compose(p, flat, size));
-      scales.push(size.x, size.y, size.z);
-      seeds.push(random());
-    }
-    box.setAttribute("aScale", new InstancedBufferAttribute(new Float32Array(scales), 3));
-    box.setAttribute("aSeed", new InstancedBufferAttribute(new Float32Array(seeds), 1));
-    return { geometry: box, matrices: list };
-  }, [count]);
+    box.setAttribute("aScale", new InstancedBufferAttribute(new Float32Array(towers.flatMap((t) => t.size.toArray())), 3));
+    box.setAttribute("aSeed", new InstancedBufferAttribute(new Float32Array(towers.map((t) => t.seed)), 1));
+    return { geometry: box, matrices: towers.map((t) => new Matrix4().compose(t.position, flat, t.size)) };
+  }, [towers]);
 
   const material = useMemo(
     () =>
@@ -265,6 +295,69 @@ function City({ count }: { count: number }) {
   return <instancedMesh ref={mesh} args={[geometry, material, matrices.length]} frustumCulled={false} />;
 }
 
+/**
+ * Near towers: the skyline model's buildings, each standing in for a planned
+ * tower of about its height, turned and tinted so repeats don't show. One
+ * batch per building.
+ */
+function ModelTowers({ towers, model, environment }: { towers: ReturnType<typeof cityPlan>; model: Object3D; environment: Texture | null }) {
+  const batches = useMemo(() => {
+    const kinds = model.children.filter((o): o is Mesh => (o as Mesh).isMesh);
+    const heights = kinds.map((m) => {
+      m.geometry.computeBoundingBox();
+      return m.geometry.boundingBox!.max.y;
+    });
+    const placed = kinds.map(() => [] as { matrix: Matrix4; tint: Color }[]);
+    const random = seeded(11);
+    for (const t of towers) {
+      // The building nearest in height, scaled the rest of the way.
+      let k = 0;
+      for (let i = 1; i < kinds.length; i++) if (Math.abs(heights[i] - t.size.y) < Math.abs(heights[k] - t.size.y)) k = i;
+      const scale = Math.min(1.5, Math.max(0.35, t.size.y / heights[k]));
+      const turn = new Quaternion().setFromEuler(new Euler(0, Math.floor(random() * 4) * (Math.PI / 2), 0));
+      const tint = new Color().setHSL(0.6 + random() * 0.1, 0.08, 0.75 + random() * 0.3);
+      placed[k].push({ matrix: new Matrix4().compose(t.position, turn, new Vector3(scale, scale, scale)), tint });
+    }
+    return kinds.flatMap((mesh, k) => {
+      if (!placed[k].length) return [];
+      const material = (mesh.material as MeshStandardMaterial).clone();
+      material.envMap = environment;
+      material.envMapIntensity = 0.8;
+      const batch = new InstancedMesh(mesh.geometry, material, placed[k].length);
+      placed[k].forEach((p, i) => {
+        batch.setMatrixAt(i, p.matrix);
+        batch.setColorAt(i, p.tint);
+      });
+      batch.computeBoundingSphere();
+      return [batch];
+    });
+  }, [towers, model, environment]);
+  // The geometry belongs to the loaded model, freed with the world's files; the material copies are this city's.
+  useEffect(() => () => batches.forEach((b) => (b.material as Material).dispose()), [batches]);
+  return (
+    <>
+      {batches.map((b) => (
+        <primitive key={b.uuid} object={b} />
+      ))}
+    </>
+  );
+}
+
+/** The city: model towers near the ship, blocks beyond. */
+function City({ count, towers: model, environment }: { count: number; towers?: Object3D; environment: Texture | null }) {
+  const { near, far } = useMemo(() => {
+    const plan = cityPlan(count);
+    const isNear = (t: (typeof plan)[number]) => !!model && t.position.distanceTo(SHIP_HOVER) < NEAR;
+    return { near: plan.filter(isNear), far: plan.filter((t) => !isNear(t)) };
+  }, [count, model]);
+  return (
+    <>
+      <Blocks towers={far} />
+      {model && near.length > 0 && <ModelTowers towers={near} model={model} environment={environment} />}
+    </>
+  );
+}
+
 /** Street and promenade lights: thousands of small warm points that give the city its scale. */
 function StreetLights({ count }: { count: number }) {
   const geometry = useMemo(() => {
@@ -321,16 +414,30 @@ function StreetLights({ count }: { count: number }) {
  * real site shown on a giant facade screen. Hovering or focusing its link
  * lights it and sends up a signal beam; selecting it flies there.
  */
-function TrainingHall({ project }: { project: Project }) {
+function TrainingHall({ project, assets }: { project: Project; assets: WorldAssets }) {
   const facing = Math.atan2(SHIP_HOVER.x - HALL_POSITION.x, SHIP_HOVER.z - HALL_POSITION.z);
   const { lit, bind } = useLandmark(project);
   const ribs = useMemo(() => Array.from({ length: 12 }, (_, i) => -60 + i * (120 / 11)), []);
+  const { textures: t, environment } = assets;
+  // Cast concrete, a texture tile every 8 m on every face.
+  const body = useMemo(() => tiledBox(130, 64, 76, 8), []);
+  const plaza = useMemo(() => tiledPlane(110, 30, 30), []);
+  useDispose(body, plaza);
   return (
     <group position={HALL_POSITION} rotation-y={facing}>
       {/* The hall's body and vaulted roof. */}
-      <mesh position={[0, 32, -38]}>
-        <boxGeometry args={[130, 64, 76]} />
-        <meshStandardMaterial color="#1a1d22" roughness={0.85} metalness={0.2} />
+      <mesh position={[0, 32, -38]} geometry={body}>
+        <meshStandardMaterial
+          color="#8a8f99"
+          map={t["concrete-color"]}
+          normalMap={t["concrete-normal"]}
+          aoMap={t["concrete-arm"]}
+          roughnessMap={t["concrete-arm"]}
+          roughness={1}
+          metalness={0}
+          envMap={environment}
+          envMapIntensity={0.7}
+        />
       </mesh>
       <mesh position={[0, 64, -38]} rotation-z={Math.PI / 2}>
         <cylinderGeometry args={[38, 38, 130, 48, 1, true, 0, Math.PI]} />
@@ -368,9 +475,8 @@ function TrainingHall({ project }: { project: Project }) {
         <boxGeometry args={[40, 1, 2]} />
         <meshBasicMaterial color="#ffd7ad" toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0.05, 16]} rotation-x={-Math.PI / 2}>
-        <planeGeometry args={[110, 30]} />
-        <meshStandardMaterial color="#0e1013" roughness={0.3} metalness={0.4} />
+      <mesh position={[0, 0.05, 16]} rotation-x={-Math.PI / 2} geometry={plaza}>
+        <meshStandardMaterial color="#8a8c92" map={t["asphalt-color"]} roughness={0.35} metalness={0.1} envMap={environment} envMapIntensity={0.9} />
       </mesh>
       <pointLight position={[0, 24, 30]} color="#ff6a52" intensity={3500} distance={200} decay={2} />
       <SignalBeam position={[0, 102, -38]} lit={lit} />
@@ -378,18 +484,42 @@ function TrainingHall({ project }: { project: Project }) {
   );
 }
 
-function ClientSystemsSurface({ projects, detail }: { projects: Project[]; detail: number }) {
+/** A box whose texture repeats every `tile` meters on each face, rather than stretching once across it. */
+function tiledBox(width: number, height: number, depth: number, tile: number) {
+  const g = new BoxGeometry(width, height, depth);
+  // Faces in order +x, -x, +y, -y, +z, -z; four corners each, spanning these sizes.
+  const spans = [[depth, height], [depth, height], [width, depth], [width, depth], [width, height], [width, height]];
+  const uv = g.attributes.uv as BufferAttribute;
+  for (let i = 0; i < uv.count; i++) {
+    const [su, sv] = spans[Math.floor(i / 4)];
+    uv.setXY(i, (uv.getX(i) * su) / tile, (uv.getY(i) * sv) / tile);
+  }
+  return g;
+}
+
+function tiledPlane(width: number, height: number, tile: number) {
+  const g = new PlaneGeometry(width, height);
+  const uv = g.attributes.uv as BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * width) / tile, (uv.getY(i) * height) / tile);
+  return g;
+}
+
+function ClientSystemsSurface({ projects, detail, assets }: { projects: Project[]; detail: number; assets: WorldAssets }) {
+  const { textures, models, environment } = assets;
+  const sky = useMemo(() => skyUniforms(textures.sky), [textures.sky]);
   return (
     <>
-      <SkyDome a={AIR} body={SKY} />
-      <Sea />
-      <Land />
+      <SkyDome a={AIR} body={SKY} extra={sky} />
+      <WorldFog a={AIR} />
+      <Sea skyTexture={textures.sky} />
+      <Land asphalt={textures["asphalt-color"]} />
       <Hills />
-      <City count={Math.round(1800 * detail)} />
+      <City count={Math.round(1800 * detail)} towers={models.towers} environment={environment} />
       <StreetLights count={Math.round(5000 * detail)} />
-      {projects[0] && <TrainingHall project={projects[0]} />}
-      <hemisphereLight args={["#3d5a7a", "#0b0d10", 0.6]} />
-      <directionalLight position={SUN.clone().multiplyScalar(1000)} intensity={1.4} color="#ffb98a" />
+      {projects[0] && <TrainingHall project={projects[0]} assets={assets} />}
+      {/* The last light: the lavender sky overhead, the glow low in the west. */}
+      <hemisphereLight args={["#8d8fc4", "#141218", 0.35]} />
+      <directionalLight position={SUN.clone().multiplyScalar(1000)} intensity={1.1} color="#ffc4a0" />
     </>
   );
 }
@@ -407,10 +537,12 @@ export const clientSystems: World = {
       clouds: 0.55,
       atmosphere: "#7cc9ff",
     },
+    maps: { day: "earth-day", night: "earth-night", clouds: "earth-clouds" },
   },
   Surface: ClientSystemsSurface,
+  exposure: 1.2,
   sun: SUN,
-  hoverViews: [{ position: [SHIP_HOVER.x, SHIP_HOVER.y, SHIP_HOVER.z], lookAt: [-40, 9, 190], lookAtTall: [-92, 2, 190] }],
+  hoverViews: [{ position: [SHIP_HOVER.x, SHIP_HOVER.y, SHIP_HOVER.z], lookAt: [-40, 9, 190], lookAtCentered: [-92, 2, 190] }],
   // Down out of the clouds over the sea, then in along the shore to the hall.
   entryPath: [
     [700, 950, -2000],

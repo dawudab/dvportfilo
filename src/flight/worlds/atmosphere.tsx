@@ -1,8 +1,8 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useRef, useState } from "react";
-import { BackSide, type Color, type Group, ShaderMaterial, type Vector3 } from "three";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BackSide, type Color, FogExp2, type Group, ShaderMaterial, type Vector3 } from "three";
 import { useDispose } from "../dispose";
 import { noiseGLSL } from "../shaders/noise";
 
@@ -109,4 +109,22 @@ export function SkyDome({ a, body, extra }: { a: Atmosphere; body: string; extra
       </mesh>
     </group>
   );
+}
+
+/**
+ * The same haze for a world's standard materials (models, textured surfaces),
+ * which three fogs itself: the scene's fog while the world shows, none in space.
+ */
+export function WorldFog({ a }: { a: Atmosphere }) {
+  const marker = useRef<Group>(null);
+  const scene = useThree((s) => s.scene);
+  const fog = useMemo(() => new FogExp2(a.hazeCool.getHex(), a.fogDensity), [a]);
+  useEffect(() => () => void (scene.fog === fog && (scene.fog = null)), [scene, fog]);
+  useFrame(() => {
+    let shown = true;
+    marker.current?.traverseAncestors((o) => void (shown &&= o.visible));
+    if (shown) scene.fog = fog;
+    else if (scene.fog === fog) scene.fog = null;
+  });
+  return <group ref={marker} />;
 }

@@ -79,13 +79,6 @@
   visibility: visible;
 }
 
-@media (max-aspect-ratio: 4/5) {
-  :global(html[data-flight="on"]) .details {
-    padding: 10px 14px;
-    font-size: 16px;
-  }
-}
-
 :global(html[data-flight="on"]:not([data-motion="off"])) .details[data-shown] {
   animation: screen-on 220ms steps(6) both;
 }
@@ -110,7 +103,7 @@
   visibility: visible;
 }
 
-:global(html[data-flight="on"]) .home {
+:global(html[data-flight="on"][data-layout="desktop"]) .home {
   width: 100vw;
   height: 40vh;
   transform: translateY(12vh);
@@ -174,4 +167,36 @@
 
 :global(html[data-motion="off"]) .chevron {
   animation: none;
+}
+
+/*
+ * Phones: each stop's text sits on the ship screen, above its bar, with
+ * nothing over the view. Its details rise over the ship screen when opened
+ * (styled with the other opened pages, in globals.css).
+ */
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .glass {
+  top: var(--screen-top);
+  left: var(--screen-left);
+  right: 0;
+  bottom: var(--bar-h);
+  padding: 12px var(--screen-pad);
+  /* Centered when it fits; from the top, scrolling, when it doesn't. */
+  align-items: safe center;
+  overflow-y: auto;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .details:not([data-shown]) {
+  display: none;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .home {
+  justify-content: center;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .cue {
+  top: auto;
+  left: var(--screen-left);
+  right: 0;
+  bottom: var(--bar-h);
+  padding-bottom: 12px;
 }

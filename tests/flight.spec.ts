@@ -27,11 +27,14 @@ async function flightReady(page: Page) {
   await expect(page.locator("html")).toHaveAttribute("data-flight-ready", "");
 }
 
-/** On phones the keys sit on the main screen, reached by looking down with Dash. */
-async function reachKeys(page: Page, isMobile: boolean) {
-  if (!isMobile) return;
-  await page.getByRole("button", { name: "Dash" }).click();
-  await expect(page.getByRole("navigation", { name: "Cockpit" }).getByRole("link", { name: "Home" })).toBeVisible();
+/**
+ * A control that phones keep in the Menu page (About, Motion, Sound, Credits).
+ * On desktop it is a key on the dashboard; on a phone Menu opens first.
+ */
+async function menuControl(page: Page, isMobile: boolean, name: RegExp | string) {
+  if (!isMobile) return page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name });
+  await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Menu" }).click();
+  return page.getByRole("navigation", { name: "Menu" }).getByRole("button", { name });
 }
 
 /** The opacity the flight gives a stop's text. */
@@ -121,7 +124,8 @@ test.describe("The flight", () => {
     await page.goto("/client-systems/mpk-fitness-club/");
     await flightReady(page);
     await expect(page.locator("canvas")).toBeAttached();
-    await expect.poll(() => textOpacity(page, "mpk-fitness-club")).toBeGreaterThan(0.9);
+    // It waits in the clouds until the world's files are in, then comes down.
+    await expect.poll(() => textOpacity(page, "mpk-fitness-club"), ACROSS).toBeGreaterThan(0.9);
     expect(await textOpacity(page, "launch")).toBe(0);
     await expect(page.getByRole("link", { name: /Read case study/ })).toBeVisible();
     expect(errors).toEqual([]);
@@ -152,15 +156,14 @@ test.describe("The flight", () => {
     expect(await page.evaluate(() => history.length)).toBe(before);
   });
 
-  test("choosing a destination adds history; back, forward and refresh restore the place", async ({ page, isMobile }) => {
+  test("choosing a destination adds history; back, forward and refresh restore the place", async ({ page }) => {
     // Three flights across the whole route.
     test.setTimeout(60000);
     await launched(page);
     await page.goto("/");
     await flightReady(page);
-    await reachKeys(page, isMobile);
-    await page.getByRole("button", { name: "Star map" }).click();
-    // On a phone the map runs to several screen pages; choosing by keyboard turns to the right one.
+    await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Star map" }).click();
+    // On desktop the map runs to several screen pages; choosing by keyboard turns to the right one.
     await page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: "About Derrick" }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/about\/$/);
@@ -184,11 +187,10 @@ test.describe("The flight", () => {
     await expect.poll(() => textOpacity(page, "launch"), ACROSS).toBeGreaterThan(0.9);
   });
 
-  test("Home is always available and flies home", async ({ page, isMobile }) => {
+  test("Home is always available and flies home", async ({ page }) => {
     await launched(page);
     await page.goto("/client-systems/");
     await flightReady(page);
-    await reachKeys(page, isMobile);
     await page.getByRole("navigation", { name: "Cockpit" }).getByRole("link", { name: "Home" }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
     await expect.poll(() => textOpacity(page, "launch"), { timeout: 8000 }).toBeGreaterThan(0.9);
@@ -209,24 +211,23 @@ test.describe("The flight", () => {
     await page.goto("/");
     await flightReady(page);
     const made = () => page.evaluate(() => (window as unknown as { made: number }).made);
-    const sound = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: /^Sound/, includeHidden: true });
-    await expect(sound).toHaveAttribute("aria-pressed", "false");
+    const key = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: /^Sound/, includeHidden: true });
+    await expect(key).toHaveAttribute("aria-pressed", "false");
     expect(await made()).toBe(0);
-    await reachKeys(page, isMobile);
+    const sound = await menuControl(page, isMobile, /^Sound/);
     await sound.click();
     await expect(sound).toHaveAttribute("aria-pressed", "true");
     expect(await made()).toBe(1);
     await page.reload();
     await flightReady(page);
-    await expect(sound).toHaveAttribute("aria-pressed", "true");
+    await expect(key).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("Contact opens on the main screen, takes focus, and Escape hands it back", async ({ page, isMobile }) => {
+  test("Contact opens on the main screen, takes focus, and Escape hands it back", async ({ page }) => {
     await page.goto("/");
     await flightReady(page);
-    await reachKeys(page, isMobile);
-    // On phones the open page takes the key's place on the screen.
-    const key = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Contact", includeHidden: true });
+    // On phones the open page covers the bar.
+    const key = page.getByRole("navigation", { name: "Cockpit", includeHidden: true }).getByRole("button", { name: "Contact", includeHidden: true });
     await key.click();
     await expect(key).toHaveAttribute("aria-expanded", "true");
     const screen = page.getByRole("region", { name: "Contact" });
@@ -237,13 +238,12 @@ test.describe("The flight", () => {
     await expect.poll(() => screen.locator("a").first().evaluate((a) => a.getBoundingClientRect().height), { timeout: 4000 }).toBeGreaterThan(16);
     await page.keyboard.press("Escape");
     await expect(screen).toBeHidden();
-    // On phones the key went with the menu, so focus returns to Dash.
-    await expect(isMobile ? page.getByRole("button", { name: "Dash" }) : key).toBeFocused();
+    await expect(key).toBeFocused();
     await expect(key).toHaveAttribute("aria-expanded", "false");
   });
 
   test("pressing a page's key again closes it, and so does flying on", async ({ page, isMobile }) => {
-    test.skip(isMobile, "On phones the page replaces its key on the screen; Dash closes it (tested below)");
+    test.skip(isMobile, "On phones the page covers the bar; Close and Back close it (tested below)");
     await launched(page);
     await page.goto("/client-systems/");
     await flightReady(page);
@@ -259,12 +259,14 @@ test.describe("The flight", () => {
     await expect(screen).toBeHidden();
   });
 
-  test("arriving at a project, the main screen shows its details; Details leans in to read them", async ({ page }) => {
+  test("arriving, the main screen shows the stop and the next one; Details puts the details there and leans in", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Phones: see the Details sheet test");
     await launched(page);
     await page.goto(MPK_PATH);
     await flightReady(page);
     const details = page.locator(`#details-${MPK.slug}`);
-    await expect(details).toBeVisible(ACROSS);
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
+    await expect(details).toBeHidden();
     const open = page.locator(`#${MPK.slug}`).getByRole("button", { name: "Details" });
     await open.click();
     await expect(details).toBeFocused();
@@ -280,7 +282,7 @@ test.describe("The flight", () => {
   });
 
   test("the keys sit on the dashboard, below the window, in their order", async ({ page, isMobile }) => {
-    test.skip(isMobile, "Phones: see the Dash tests");
+    test.skip(isMobile, "Phones: see the bar tests");
     await page.goto("/");
     await flightReady(page);
     const items = page.getByRole("navigation", { name: "Cockpit" }).getByRole("listitem");
@@ -296,36 +298,114 @@ test.describe("The flight", () => {
     }
   });
 
-  test("phones: Dash looks down at the keys, every one 44px or more; Dash again or scrolling looks back up", async ({ page, isMobile }) => {
-    test.skip(!isMobile, "Desktop has no Dash key");
+  test("phones: a bar of four keys, each 44px or more, with labels 12px or more", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop keys sit on the dashboard");
     await launched(page);
     await page.goto("/client-systems/");
     await flightReady(page);
-    const dash = page.getByRole("button", { name: "Dash" });
-    const nav = page.getByRole("navigation", { name: "Cockpit" });
-    // At rest only Dash can be reached.
-    await expect(nav.getByRole("link", { name: "Home" })).toBeHidden();
-    await expect.poll(() => dash.evaluate((b) => b.getBoundingClientRect().height), ACROSS).toBeGreaterThan(0);
-    await dash.click();
-    await expect(dash).toHaveAttribute("aria-expanded", "true");
-    await expect(nav.getByRole("link", { name: "Home" })).toBeFocused();
-    // Measured looking down, once the lean has settled.
-    const sizes = () => nav.getByRole("listitem").filter({ hasNot: dash }).evaluateAll((all) => all.map((li) => li.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)));
-    await expect.poll(async () => Math.min(...(await sizes())), ACROSS).toBeGreaterThanOrEqual(44);
-    // Dash's own touch area reaches past its small face.
-    const touch = await dash.evaluate((b) => {
-      const r = b.getBoundingClientRect();
-      const s = getComputedStyle(b, "::before");
-      return r.height - parseFloat(s.top) - parseFloat(s.bottom);
+    const items = page.getByRole("navigation", { name: "Cockpit" }).getByRole("listitem").filter({ visible: true });
+    await expect(items).toHaveText([/Home/i, /Star map/i, /Contact/i, /Menu/i]);
+    const sizes = await items.evaluateAll((all) =>
+      all.map((li) => {
+        const r = li.getBoundingClientRect();
+        return { w: r.width, h: r.height, bottom: r.bottom, font: parseFloat(getComputedStyle(li.querySelector("a, button")!).fontSize) };
+      }),
+    );
+    for (const k of sizes) {
+      expect(Math.min(k.w, k.h)).toBeGreaterThanOrEqual(44);
+      expect(k.font).toBeGreaterThanOrEqual(12);
+      expect(k.bottom).toBeLessThanOrEqual(844 + 1);
+    }
+  });
+
+  test("phones: Menu holds the other controls; Close and Back each close it without moving the ship", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop has no Menu key");
+    await launched(page);
+    await page.goto(MPK_PATH);
+    await flightReady(page);
+    const y = await page.evaluate(() => scrollY);
+    const key = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Menu" });
+    const menu = page.getByRole("navigation", { name: "Menu" });
+    await key.click();
+    await expect(menu).toBeFocused();
+    for (const name of [/About Derrick/, /^Motion/, /^Sound/, /Credits/]) await expect(menu.getByRole(/About/.test(String(name)) ? "link" : "button", { name })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(menu).toBeHidden();
+    await expect(key).toBeFocused();
+    await key.click();
+    await expect(menu).toBeVisible();
+    await page.goBack();
+    await expect(menu).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe(MPK_PATH.split("#")[0]);
+    expect(await page.evaluate(() => scrollY)).toBe(y);
+  });
+
+  test("phones: Details opens the whole story as a sheet", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop: see the main screen test");
+    await launched(page);
+    await page.goto(MPK_PATH);
+    await flightReady(page);
+    const details = page.locator(`#details-${MPK.slug}`);
+    await expect(details).toBeHidden();
+    await page.locator(`#${MPK.slug}`).getByRole("button", { name: "Details" }).click();
+    await expect(details).toBeFocused();
+    // Everything is on the one sheet, read by scrolling it.
+    await expect(details.getByText(MPK.problem!)).toBeVisible();
+    await details.getByRole("link", { name: /Visit the live site/ }).scrollIntoViewIfNeeded();
+    await expect(details.getByRole("link", { name: /Visit the live site/ })).toBeInViewport();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(details).toBeHidden();
+  });
+
+  for (const [name, viewport] of [
+    ["upright 360×640", { width: 360, height: 640 }],
+    ["upright 430×932", { width: 430, height: 932 }],
+    ["sideways 844×390", { width: 844, height: 390 }],
+  ] as const) {
+    test(`phones, ${name}: the stop's text fits the ship screen, clear of the view and the bar`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "Phone layouts");
+      await page.setViewportSize(viewport);
+      await launched(page);
+      for (const key of ["client-systems", MPK.slug, "tools-products", "derrick"]) {
+        await page.goto(STOPS.find((s) => s.key === key)!.href);
+        await flightReady(page);
+        await expect.poll(() => textOpacity(page, key), ACROSS).toBeGreaterThan(0.9);
+        const box = await page.locator(`#${key} [data-glass]`).evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { ...r.toJSON(), scroll: el.scrollHeight - el.clientHeight };
+        });
+        const view = await page.locator("canvas").evaluate((c) => c.getBoundingClientRect().toJSON());
+        const bar = await page.getByRole("navigation", { name: "Cockpit" }).evaluate((n) => n.getBoundingClientRect().toJSON());
+        // Upright the text sits under the view; sideways, beside it.
+        if (viewport.width < viewport.height) expect(box.top, key).toBeGreaterThanOrEqual(view.bottom - 1);
+        else expect(box.left, key).toBeGreaterThanOrEqual(view.right - 1);
+        expect(box.bottom, key).toBeLessThanOrEqual(bar.top + 1);
+        expect(box.scroll, `${key} needs no scrolling`).toBeLessThanOrEqual(1);
+        const body = await page.locator(`#${key} [data-glass] p`).last().evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
+        expect(body).toBeGreaterThanOrEqual(16);
+      }
     });
-    expect(touch).toBeGreaterThanOrEqual(44);
-    await dash.click();
-    await expect(nav.getByRole("link", { name: "Home" })).toBeHidden();
-    await dash.click();
-    await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
-    await page.mouse.wheel(0, 600);
-    await expect(nav.getByRole("link", { name: "Home" })).toBeHidden();
-    await expect(dash).toHaveAttribute("aria-expanded", "false");
+  }
+
+  test("phones: a world's files load before arrival, are freed once the ship leaves, and load again on return", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Computers keep the worlds they load");
+    test.setTimeout(90000);
+    const errors = watchErrors(page);
+    let fetched = 0;
+    page.on("request", (r) => r.url().includes("/worlds/client-systems/earth-day.phone.") && fetched++);
+    await launched(page);
+    await page.goto(MPK_PATH);
+    await flightReady(page);
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
+    const fly = async (label: string, key: string) => {
+      await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Star map" }).click();
+      await page.getByRole("navigation", { name: "Star map" }).getByRole("link", { name: label, exact: true }).click();
+      await expect.poll(() => textOpacity(page, key), ACROSS).toBeGreaterThan(0.9);
+    };
+    await fly("About Derrick", "derrick");
+    await fly(MPK.title, MPK.slug);
+    expect(fetched).toBe(2);
+    expect(errors).toEqual([]);
   });
 
   test("only approved projects are published", async ({ page }) => {
@@ -354,10 +434,10 @@ test.describe("Motion off", () => {
   test("opening a page leans in at once", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
-    await page.goto("/client-systems/");
+    // At the sun, where no world's files are loading and building (which stalls a frame or two once).
+    await page.goto("/about/");
     await flightReady(page);
-    // Once the world has drawn (software rendering stalls while it first compiles).
-    await expect.poll(() => textOpacity(page, "client-systems"), ACROSS).toBe(1);
+    await expect.poll(() => textOpacity(page, "derrick"), ACROSS).toBe(1);
     await page.waitForTimeout(2000);
     await page.getByRole("button", { name: "Contact" }).click();
     const link = page.getByRole("region", { name: "Contact" }).locator("a").first();
@@ -369,8 +449,7 @@ test.describe("Motion off", () => {
   test("the Motion control switches it and the choice is remembered", async ({ page, isMobile }) => {
     await page.goto("/");
     await flightReady(page);
-    await reachKeys(page, isMobile);
-    await page.getByRole("button", { name: /Motion/ }).click();
+    await (await menuControl(page, isMobile, /^Motion/)).click();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
@@ -407,7 +486,8 @@ test.describe("Keyboard and screen readers", () => {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/mpk-fitness-club\/$/);
     // Focus follows the ship to the stop's heading, and the case study is the next stop for Tab.
-    await expect(page.locator("#mpk-fitness-club").getByRole("heading", { name: MPK.title })).toBeFocused({ timeout: 8000 });
+    // (After any wait in the clouds while the world's files load.)
+    await expect(page.locator("#mpk-fitness-club").getByRole("heading", { name: MPK.title })).toBeFocused(ACROSS);
     let found = false;
     for (let i = 0; i < 10 && !found; i++) {
       await page.keyboard.press("Tab");
@@ -420,7 +500,8 @@ test.describe("Keyboard and screen readers", () => {
     await page.goto("/client-systems/mpk-fitness-club/");
     await flightReady(page);
     await expect(page.locator("[aria-hidden=true] canvas")).toBeAttached();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    // Once the ship has arrived: like any flight, a wait in the clouds shows no stop.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1, ACROSS);
     await expect(page.getByRole("heading", { name: "Client Systems" })).toHaveCount(0);
   });
 

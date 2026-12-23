@@ -2,10 +2,12 @@
 
 import { Environment, Lightformer, PerformanceMonitor, useProgress } from "@react-three/drei";
 import { Canvas, createPortal, useFrame, useThree } from "@react-three/fiber";
-import { Bloom, EffectComposer, Noise, Vignette } from "@react-three/postprocessing";
-import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { EffectPass, ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
+import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type DirectionalLight, type Group, type PerspectiveCamera, Vector3 } from "three";
 import { journey } from "@/content/journey";
+import { getLayout, subscribeLayout, usesDashboard } from "@/ui/layout";
 import { projectsIn } from "@/content/projects";
 import type { CategoryId } from "@/content/types";
 import { Cockpit, type CockpitMotion } from "./cockpit/Cockpit";
@@ -18,7 +20,7 @@ import { setFlightMode } from "./mode";
 import { palette } from "./palette";
 import { setLoadProgress } from "./progress";
 import { updateSound } from "./sound";
-import { cockpitModel, lowerQuality, pickQuality, qualitySettings, type QualityLevel } from "./quality";
+import { assetTier, cockpitModel, lowerQuality, pickQuality, qualitySettings, raiseQuality, type QualityLevel } from "./quality";
 import { Asteroids } from "./space/Asteroids";
 import { BlackHole } from "./space/BlackHole";
 import { Dust } from "./space/Dust";
@@ -29,18 +31,20 @@ import { flight, getShared, requestFly } from "./state";
 import { LAUNCH } from "./timing";
 import { buildTrack, createPose } from "./track";
 import { worlds } from "./worlds";
+import { getAssetsVersion, heldWorlds, loadWorld, releaseWorld, subscribeAssets, type Tier, worldAssets } from "./worlds/assets";
+import { worldSpans } from "./holds";
 import styles from "./FlightCanvas.module.css";
 
 export default function FlightCanvas() {
   const [start] = useState<QualityLevel>(pickQuality);
   const [level, setLevel] = useState<QualityLevel>(start);
-  const settings = qualitySettings[level];
+  const settings = qualitySettings(level);
 
   return (
     <div className={styles.layer} aria-hidden="true">
       <FallBackToText>
         <Canvas
-          dpr={[1, settings.maxPixelRatio]}
+          dpr={Math.min(window.devicePixelRatio, settings.pixelRatio)}
           camera={{ fov: 70, near: 0.05, far: 200000 }}
           gl={{ antialias: true, powerPreference: "high-performance" }}
           onCreated={({ gl }) => {
@@ -48,9 +52,10 @@ export default function FlightCanvas() {
             gl.domElement.addEventListener("webglcontextlost", recoverLostContext);
           }}
         >
-          <PerformanceMonitor onDecline={() => setLevel(lowerQuality)} />
+          <PerformanceMonitor flipflops={3} onIncline={() => setLevel(raiseQuality)} onDecline={() => setLevel(lowerQuality)} />
           <color attach="background" args={[palette.space]} />
           <LoadReporter />
+          <WorldLoading tier={assetTier(start)} />
           <Suspense fallback={null}>
             <Flight model={cockpitModel(start)} detail={settings.particles} />
             <Environment resolution={128} frames={1}>
@@ -59,16 +64,31 @@ export default function FlightCanvas() {
               <Lightformer form="ring" intensity={1.2} color={palette.mint} position={[0, -1, 3]} scale={1.2} />
             </Environment>
           </Suspense>
-          {settings.effects && (
-            <EffectComposer multisampling={0}>
-              <Bloom mipmapBlur intensity={0.55} luminanceThreshold={0.82} luminanceSmoothing={0.2} />
-              <Noise premultiply opacity={0.5} />
-              <Vignette offset={0.32} darkness={0.6} />
-            </EffectComposer>
-          )}
+          <Picture effects={settings.effects} />
         </Canvas>
       </FallBackToText>
     </div>
+  );
+}
+
+/**
+ * The finished picture, the same at every quality level: one tone mapping,
+ * dithered so gradients don't band. Effects are added at the best level only.
+ */
+function Picture({ effects }: { effects: boolean }) {
+  const composer = useRef<Composer>(null);
+  useFrame(() => {
+    for (const pass of composer.current?.passes ?? []) if (pass instanceof EffectPass && !pass.dithering) pass.dithering = true;
+  });
+  return (
+    <EffectComposer ref={composer} multisampling={0}>
+      <>
+        {effects && <Bloom mipmapBlur intensity={0.55} luminanceThreshold={0.82} luminanceSmoothing={0.2} />}
+        {effects && <Noise premultiply opacity={0.5} />}
+        {effects && <Vignette offset={0.32} darkness={0.6} />}
+      </>
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+    </EffectComposer>
   );
 }
 
@@ -106,6 +126,9 @@ function LoadReporter() {
   return null;
 }
 
+/** The picture's exposure in space: planets in full sun, and the sun itself, without washing out. */
+const SPACE_EXPOSURE = 0.85;
+
 /** Wider vertical view on tall screens, so the cockpit and the view both fit. */
 function fovFor(aspect: number) {
   return aspect >= 1 ? 70 : Math.min(86, 70 + (1 - aspect) * 30);
@@ -118,63 +141,61 @@ const smooth = (a: number, b: number, x: number) => {
 const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Moving the pointer looks around a little; on touch screens, a sideways drag does, without blocking scrolling. */
+/** Moving a mouse looks around a little. On touch screens a swipe only flies, so the view never turns under a thumb. */
 function usePointerLook() {
   const look = useMemo(() => ({ x: 0, y: 0 }), []);
   useEffect(() => {
-    let touchX = -1;
     const move = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
       look.x = (e.clientX / window.innerWidth) * 2 - 1;
       look.y = (e.clientY / window.innerHeight) * 2 - 1;
     };
-    const touchStart = (e: TouchEvent) => (touchX = e.touches[0].clientX);
-    const touchMove = (e: TouchEvent) => {
-      if (touchX < 0) return;
-      look.x = Math.max(-1, Math.min(1, look.x + ((e.touches[0].clientX - touchX) / window.innerWidth) * -2));
-      touchX = e.touches[0].clientX;
-    };
-    const touchEnd = () => {
-      touchX = -1;
-      look.x = 0;
-    };
     window.addEventListener("pointermove", move, { passive: true });
-    window.addEventListener("touchstart", touchStart, { passive: true });
-    window.addEventListener("touchmove", touchMove, { passive: true });
-    window.addEventListener("touchend", touchEnd, { passive: true });
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("touchstart", touchStart);
-      window.removeEventListener("touchmove", touchMove);
-      window.removeEventListener("touchend", touchEnd);
-    };
+    return () => window.removeEventListener("pointermove", move);
   }, [look]);
   return look;
 }
 
-/** Where a world's surface is needed: from the approach to its planet until the ship has left it. */
-function worldSpans(stops: ReturnType<typeof journey>) {
-  const spans: { category: CategoryId; from: number; to: number }[] = [];
-  stops.forEach((stop, i) => {
-    if (stop.scene !== "planet" || !stop.category) return;
-    let end = i;
-    while (stops[end + 1]?.category === stop.category) end++;
-    spans.push({ category: stop.category, from: i - 0.6, to: end + 1.05 });
-  });
-  return spans;
+/** A planet's real maps, once its world's files are in. */
+function planetMaps(category: CategoryId) {
+  const names = worlds[category].planet.maps;
+  const textures = worldAssets(category)?.textures;
+  if (!names || !textures?.[names.day] || !textures[names.night] || !textures[names.clouds]) return null;
+  return { day: textures[names.day], night: textures[names.night], clouds: textures[names.clouds] };
 }
 
 /** The ship: the camera on the flight track, the cockpit around it, and the scenes it flies through. */
+/**
+ * Loads each world's files ahead of the ship: while it is at the stop before
+ * the world. Phones keep only the world the ship is in and the next one;
+ * computers keep what they load. Runs from the first frame, before the cockpit
+ * has loaded. (Until a world is in, the controller holds the ship in its clouds: holds.ts.)
+ */
+function WorldLoading({ tier }: { tier: Tier }) {
+  const gl = useThree((s) => s.gl);
+  const spans = useMemo(() => worldSpans(journey()), []);
+  useFrame(() => {
+    const wanted = [spans.find((s) => flight.f >= s.from && flight.f <= s.to), spans.find((s) => s.from > flight.f)].flatMap((s) => (s ? [s.category] : []));
+    for (const category of wanted) loadWorld(category, tier, gl);
+    if (tier === "phone") for (const category of heldWorlds()) if (!wanted.includes(category)) releaseWorld(category);
+  });
+  return null;
+}
+
 function Flight({ model, detail }: { model: string; detail: number }) {
   const stops = useMemo(() => journey(), []);
   const size = useThree((s) => s.size);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const scene = useThree((s) => s.scene);
-  const tall = size.width / size.height < 0.8;
-  const track = useMemo(() => buildTrack(stops, tall), [stops, tall]);
+  const gl = useThree((s) => s.gl);
+  // Desktop frames each subject beside the window text; phones center it, with the text below the view.
+  const dashboard = usesDashboard(useSyncExternalStore(subscribeLayout, getLayout, () => "desktop" as const));
+  const track = useMemo(() => buildTrack(stops, !dashboard), [stops, dashboard]);
   const map = useMemo(() => systemMap(stops), [stops]);
   const spans = useMemo(() => worldSpans(stops), [stops]);
   const look = usePointerLook();
+  // Re-rendered as worlds' files arrive and go.
+  useSyncExternalStore(subscribeAssets, getAssetsVersion, () => 0);
 
   const pose = useMemo(() => createPose(), []);
   const ship = useMemo(
@@ -221,14 +242,18 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     const moving = flight.motion;
     track.pose(flight.f, pose);
 
-    // A world is built the first time the ship nears it, then kept (hidden while
-    // away), so later passes don't stall while its shaders compile again.
-    const needed = spans.filter((s) => flight.f >= s.from && flight.f <= s.to && !mounted.includes(s.category)).map((s) => s.category);
-    if (needed.length && needed.join() !== mountedKey.current) {
-      mountedKey.current = needed.join();
-      setMounted([...mounted, ...needed]);
+    // A world is built once its files are in and the ship nears it, then kept
+    // (hidden while away), so later passes don't stall while its shaders
+    // compile again. Worlds freed on phones go with their files.
+    const kept = mounted.filter((category) => worldAssets(category));
+    const added = spans.filter((s) => flight.f >= s.from && flight.f <= s.to && worldAssets(s.category) && !kept.includes(s.category)).map((s) => s.category);
+    const next = [...kept, ...added];
+    if (next.join() !== mounted.join() && next.join() !== mountedKey.current) {
+      mountedKey.current = next.join();
+      setMounted(next);
     }
     if (space.current) space.current.visible = pose.scene === "space";
+    gl.toneMappingExposure = pose.scene === "space" ? SPACE_EXPOSURE : worlds[pose.scene].exposure;
     for (const [category, group] of Object.entries(surfaces.current)) if (group) group.visible = pose.scene === category;
 
     // Speed through the scene, for the dashboard and the streaks.
@@ -265,11 +290,11 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       camera.rotateY(-ship.lookX * 0.06 + Math.sin(t * 0.13) * 0.004 + (Math.random() - 0.5) * shake);
       camera.rotateX(-ship.lookY * 0.035 + Math.sin(t * 0.17) * 0.003 + (Math.random() - 0.5) * shake);
     }
-    // Looking at the dashboard leans the pilot toward its main screen.
-    const leanTo = getShared().look === "dash" ? 1 : 0;
+    // An open page on desktop leans the pilot toward the dashboard's main screen.
+    const leanTo = dashboard && getShared().page !== "flight" ? 1 : 0;
     ship.cockpit.lean = moving ? damp(ship.cockpit.lean, leanTo, 5, dt) : leanTo;
     if (ship.cockpit.lean > 0.001) {
-      const { pitch, move } = definition.lean[tall ? "tall" : "wide"];
+      const { pitch, move } = definition.lean;
       camera.translateX(move[0] * ship.cockpit.lean);
       camera.translateY(move[1] * ship.cockpit.lean);
       camera.translateZ(move[2] * ship.cockpit.lean);
@@ -327,20 +352,24 @@ function Flight({ model, detail }: { model: string; detail: number }) {
               radius={world.planet.radius}
               position={planetPosition(category)}
               look={world.planet.look}
+              maps={planetMaps(category)}
               onSelect={() => requestFly(Math.round(flight.f) === planetStop && firstLandmark ? firstLandmark.key : category)}
             />
           );
         })}
         {belt && <Asteroids center={belt.center} across={belt.across} count={Math.round(420 * detail)} />}
         <Dust count={Math.round(500 * detail)} speed={ship.dust} />
-        <ambientLight intensity={0.04} />
+        <ambientLight intensity={0.12} />
         <directionalLight ref={sunLight} intensity={2.4} color={palette.sunWarm} />
       </group>
       {mounted.map((category) => {
         const World = worlds[category].Surface;
+        const assets = worldAssets(category);
+        // A world whose files were just freed (phones) goes before it draws again.
+        if (!assets) return null;
         return (
           <group key={category} ref={(g) => void (surfaces.current[category] = g)} visible={false}>
-            <World projects={projectsIn(category)} detail={detail} />
+            <World projects={projectsIn(category)} detail={detail} assets={assets} />
           </group>
         );
       })}
@@ -348,8 +377,8 @@ function Flight({ model, detail }: { model: string; detail: number }) {
         <>
           <Cockpit url={model} readout={readout} motion={ship.cockpit} />
           <WindowEffects state={ship.window} />
-          <Hologram map={map} ship={shipOnMap} />
-          <pointLight position={[0, -0.6, 1.2]} color={palette.mint} intensity={0.65} distance={3} />
+          {dashboard && <Hologram map={map} ship={shipOnMap} />}
+          <pointLight position={[0, -0.6, 1.2]} color={palette.mint} intensity={1} distance={3} />
         </>,
         camera,
       )}

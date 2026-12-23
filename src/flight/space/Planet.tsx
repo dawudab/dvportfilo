@@ -2,7 +2,7 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useMemo } from "react";
-import { AdditiveBlending, BackSide, Color, DoubleSide, ShaderMaterial, type Vector3 } from "three";
+import { AdditiveBlending, BackSide, Color, DataTexture, DoubleSide, ShaderMaterial, type Texture, type Vector3 } from "three";
 import { useDispose } from "../dispose";
 import { towardSun } from "../layout";
 import { noiseGLSL } from "../shaders/noise";
@@ -25,12 +25,21 @@ export type PlanetLook = {
   rings?: { inner: number; outer: number; color: string; tilt: number };
 };
 
+/** A planet's surface maps, as names in its world's files and as loaded textures. */
+export type PlanetMapNames = { day: string; night: string; clouds: string };
+export type PlanetMaps = Record<keyof PlanetMapNames, Texture>;
+
+/** Bound until a planet's maps arrive. */
+const NO_MAP = new DataTexture(new Uint8Array(4), 1, 1);
+NO_MAP.needsUpdate = true;
+
 /**
  * A planet lit by the sun, with its own continents, seas, cloud cover,
  * night lights and a thin atmosphere that glows brightest at the lit rim.
+ * Its generated look gives way to real maps once they have loaded.
  * Selecting it flies there.
  */
-export function Planet({ radius, position, look, onSelect }: { radius: number; position: Vector3; look: PlanetLook; onSelect: () => void }) {
+export function Planet({ radius, position, look, maps, onSelect }: { radius: number; position: Vector3; look: PlanetLook; maps?: PlanetMaps | null; onSelect: () => void }) {
   const sun = useMemo(() => towardSun(position), [position]);
   const surface = useMemo(
     () =>
@@ -48,12 +57,18 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
           uCityColor: { value: new Color(look.cityColor) },
           uClouds: { value: look.clouds },
           uStorm: { value: look.storm ?? 0 },
+          uMaps: { value: 0 },
+          uDay: { value: NO_MAP },
+          uNight: { value: NO_MAP },
+          uCloudMap: { value: NO_MAP },
         },
         vertexShader: /* glsl */ `
           varying vec3 vObj;
           varying vec3 vNormalW;
           varying vec3 vPosW;
+          varying vec2 vUv;
           void main() {
+            vUv = uv;
             vObj = normalize(position);
             vNormalW = normalize(mat3(modelMatrix) * normal);
             vec4 w = modelMatrix * vec4(position, 1.0);
@@ -65,9 +80,11 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
           varying vec3 vObj;
           varying vec3 vNormalW;
           varying vec3 vPosW;
+          varying vec2 vUv;
           uniform vec3 uSun;
-          uniform float uTime, uSeed, uLand, uCity, uClouds, uStorm;
+          uniform float uTime, uSeed, uLand, uCity, uClouds, uStorm, uMaps;
           uniform vec3 uOceanDeep, uOceanShallow, uGroundLow, uGroundHigh, uCityColor;
+          uniform sampler2D uDay, uNight, uCloudMap;
           void main() {
             vec3 p = vObj * 1.9 + uSeed;
             float h = fbm(p + 0.35 * vec3(fbm(p * 1.7), fbm(p * 1.7 + 4.1), 0.0));
@@ -82,6 +99,12 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
             // Bare rock and snow on the highest ground.
             ground = mix(ground, vec3(0.55, 0.53, 0.5), smoothstep(0.72, 0.95, altitude + detail * 0.2) * 0.6);
             vec3 albedo = mix(ocean, ground, landMask);
+            // The real maps: water told from land by its blue, clouds drifting slowly over them.
+            vec3 dayMap = texture2D(uDay, vUv).rgb;
+            float water = smoothstep(0.004, 0.03, dayMap.b - max(dayMap.r, dayMap.g));
+            albedo = mix(albedo, dayMap, uMaps);
+            landMask = mix(landMask, 1.0 - water, uMaps);
+            coast *= 1.0 - uMaps;
 
             vec3 n = normalize(vNormalW);
             vec3 v = normalize(cameraPosition - vPosW);
@@ -90,7 +113,8 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
 
             // Clouds drift slowly and shade what is under them.
             float c = smoothstep(0.52, 0.78, fbm(vObj * 3.4 + vec3(uTime * 0.004, 0.0, uSeed))) * uClouds;
-            vec3 color = albedo * (0.02 + max(lambert, 0.0) * 1.15);
+            c = mix(c, texture2D(uCloudMap, vUv + vec2(uTime * 0.0004, 0.0)).r * 0.9, uMaps);
+            vec3 color = albedo * (0.07 + max(lambert, 0.0) * 0.95);
             float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 60.0) * (1.0 - landMask) * (1.0 - c);
             color += vec3(1.0, 0.86, 0.7) * spec * 0.9 * day;
             // A warm band where day turns to night.
@@ -103,10 +127,12 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
             float crisp = smoothstep(0.62, 0.7, g);
             float aa = clamp(1.0 - length(fwidth(vObj * 260.0)) * 1.5, 0.0, 1.0);
             float grain = mix(0.02, crisp, aa);
-            float lights = landMask * grain * (cluster * 1.2 + coast * cluster * 1.5 + coast * 0.25) * uCity * (1.0 - smoothstep(-0.25, 0.05, lambert));
+            float night = 1.0 - smoothstep(-0.25, 0.05, lambert);
+            float lights = landMask * grain * (cluster * 1.2 + coast * cluster * 1.5 + coast * 0.25) * uCity * night;
+            lights = mix(lights, dot(texture2D(uNight, vUv).rgb, vec3(0.33)) * uCity * night * 1.4, uMaps);
             color += uCityColor * lights * 1.6 * (1.0 - c * 0.85);
 
-            color = mix(color, vec3(0.92, 0.94, 1.0) * (0.015 + max(lambert, 0.0) * 1.05), c * 0.9);
+            color = mix(color, vec3(0.92, 0.94, 1.0) * (0.05 + max(lambert, 0.0) * 1.05), c * 0.9);
 
             // Lightning: brief flashes lighting cloud cells from inside, seen best on the night side.
             if (uStorm > 0.0) {
@@ -202,8 +228,17 @@ export function Planet({ radius, position, look, onSelect }: { radius: number; p
   );
   useDispose(surface, atmosphere, rings);
 
-  useFrame((state) => {
-    surface.uniforms.uTime.value = state.clock.elapsedTime;
+  useFrame((state, delta) => {
+    const u = surface.uniforms;
+    u.uTime.value = state.clock.elapsedTime;
+    if (maps) {
+      u.uDay.value = maps.day;
+      u.uNight.value = maps.night;
+      u.uCloudMap.value = maps.clouds;
+    }
+    // Arriving maps fade in over a second; freed ones (phones) fade straight back.
+    u.uMaps.value = maps ? Math.min(1, u.uMaps.value + delta) : 0;
+    if (!maps) u.uDay.value = u.uNight.value = u.uCloudMap.value = NO_MAP;
   });
 
   return (

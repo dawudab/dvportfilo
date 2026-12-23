@@ -1,7 +1,8 @@
 import { documentTitle, journey, stopForLocation, type Stop } from "@/content/journey";
+import { holdInClouds, worldSpans } from "./holds";
 import { site } from "@/content/site";
 import { getMotion, subscribeMotion } from "./motion";
-import { flight, getShared, setRestingPage } from "./state";
+import { dropPage, flight, getShared } from "./state";
 import { DWELL, FALL, LAUNCH, STILL_FADE, WAKE, flyDuration } from "./timing";
 
 /**
@@ -29,11 +30,11 @@ type Tween = { from: number; to: number; start: number; duration: number; done?:
 export function startFlight(): () => void {
   const stops = journey();
   const last = stops.length - 1;
+  const spans = worldSpans(stops);
   const root = document.documentElement;
   const sections = stops.map((_, i) => document.querySelector<HTMLElement>(`[data-stop="${i}"]`)!);
   const glasses = sections.map((s) => s.querySelector<HTMLElement>("[data-glass]")!);
   const details = sections.map((s) => s.querySelector<HTMLElement>("[data-details]"));
-  const passages = Array.from(document.querySelectorAll<HTMLElement>("[data-passage]"));
   const fade = document.getElementById("flight-fade")!;
   const cue = document.getElementById("scroll-cue");
 
@@ -46,14 +47,14 @@ export function startFlight(): () => void {
     dwells = stops.map((s, i) => (heights[i] * DWELL[s.scene]) / Number(sections[i].dataset.span));
   }
 
-  /** The target flight position for a scroll offset, and progress through a stop's dwell. */
+  /** The target flight position for a scroll offset. */
   function positionAt(y: number) {
     let i = 0;
     while (i < last && y >= tops[i + 1]) i++;
     const local = y - tops[i];
-    if (local < dwells[i]) return { f: i, dwell: clamp01(local / dwells[i]) };
-    if (i === last) return { f: last + clamp01((local - dwells[i]) / ((heights[i] * FALL) / Number(sections[i].dataset.span))), dwell: 1 };
-    return { f: i + legEase(clamp01((local - dwells[i]) / (heights[i] - dwells[i]))), dwell: 1 };
+    if (local < dwells[i]) return { f: i };
+    if (i === last) return { f: last + clamp01((local - dwells[i]) / ((heights[i] * FALL) / Number(sections[i].dataset.span))) };
+    return { f: i + legEase(clamp01((local - dwells[i]) / (heights[i] - dwells[i]))) };
   }
 
   /** The scroll offset that holds the ship at stop i (or part way along its leg). */
@@ -83,7 +84,6 @@ export function startFlight(): () => void {
   let previous = performance.now();
   const presence = new Array(stops.length).fill(-1);
   let focusOnArrival = -1;
-  const passageOpacity = new Array(passages.length).fill(-1);
   let detailsShown = -1;
 
   try {
@@ -206,6 +206,8 @@ export function startFlight(): () => void {
   }
 
   function onPopState() {
+    // Back first closes an open page (phones give each its own history entry).
+    if (dropPage()) return;
     flyTo(stopForLocation(location.pathname, location.hash, stops), false);
   }
 
@@ -284,12 +286,14 @@ export function startFlight(): () => void {
       }
       flight.f = shown;
     }
+    flight.f = holdInClouds(flight.f, spans);
     flight.velocity = dt > 0 ? (flight.f - before) / dt : 0;
 
     // Text on the glass: each stop's text shows while the ship is at that stop.
     for (let i = 0; i <= last; i++) {
       let p: number;
-      if (!flight.motion) p = shown === i ? 1 : 0;
+      // Motion off: the still shows its text only once the ship is there, not while it waits in the clouds.
+      if (!flight.motion) p = shown === i && flight.f === shown ? 1 : 0;
       else if (i === 0) p = (launchStart >= 0 ? 1 - smooth(0, 0.8, flight.launch) : 1) * (1 - smooth(0.03, 0.1, flight.f));
       else p = 1 - smooth(0.06, 0.2, Math.abs(flight.f - i));
       if (wakeStart >= 0) p = 0;
@@ -308,32 +312,13 @@ export function startFlight(): () => void {
         heading?.focus({ preventScroll: true });
       }
     }
-    // At a stop with details, the main screen rests on them.
-    const at = presence.indexOf(1);
-    setRestingPage(at >= 0 && details[at] ? "details" : "flight");
-    const showing = getShared().page === "details" ? at : -1;
+    // A stop's details show while they are open at that stop.
+    const showing = getShared().page === "details" ? presence.indexOf(1) : -1;
     if (showing !== detailsShown) {
       details[detailsShown]?.removeAttribute("data-shown");
       details[showing]?.setAttribute("data-shown", "");
       detailsShown = showing;
     }
-    // The sun's passages, one after another through its dwell.
-    const sunIndex = stops.findIndex((s) => s.scene === "sun");
-    const dwell = Math.round(flight.f) === sunIndex && target.f <= sunIndex ? target.dwell : flight.f > sunIndex ? 1 : 0;
-    passages.forEach((el, j) => {
-      const n = passages.length;
-      const into = dwell * n - j;
-      const fadeIn = j === 0 ? 1 : smooth(-0.05, 0.15, into);
-      const fadeOut = j === n - 1 ? 1 : 1 - smooth(0.85, 1.05, into);
-      const o = Math.round(fadeIn * fadeOut * 100) / 100;
-      if (o !== passageOpacity[j]) {
-        passageOpacity[j] = o;
-        el.style.opacity = String(o);
-        // Hidden when faded out; otherwise as its details are.
-        el.style.visibility = o > 0 ? "" : "hidden";
-      }
-    });
-
     // The address follows the ship, without adding history entries.
     if (!tween && launchStart < 0 && wakeStart < 0) {
       const nearest = Math.min(Math.round(flight.motion ? target.f : shown), last);
@@ -386,9 +371,7 @@ export function startFlight(): () => void {
     root.removeAttribute("data-flight-ready");
     glasses.forEach((g) => g.style.removeProperty("opacity"));
     glasses.forEach((g) => g.style.removeProperty("visibility"));
-    passages.forEach((p) => p.removeAttribute("style"));
     details[detailsShown]?.removeAttribute("data-shown");
-    setRestingPage("flight");
     fade.style.opacity = "0";
   };
 }

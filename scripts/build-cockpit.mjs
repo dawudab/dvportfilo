@@ -83,6 +83,8 @@ async function build(size) {
     other.dispose();
   }
   scene.addChild(holder);
+  // Marked so the site can hide the dashboard on phones, which show only the canopy (three.js reads extras as userData).
+  holder.traverse((node) => node.setExtras({ ...node.getExtras(), dashboard: true }));
 
   // Bake every transform, so positions below are in the built model's space.
   await document.transform(flatten());
@@ -165,7 +167,7 @@ async function build(size) {
   const keyHeight = keys.y[1] - keys.y[0];
   for (const [name, [x, width]] of Object.entries(keys.at)) {
     const mesh = document.createMesh(`key-${name}`).addPrimitive(keyPrimitive(document, keyMaterial, width, keyHeight, keys.depth));
-    scene.addChild(document.createNode(`key-${name}`).setMesh(mesh).setTranslation([x, (keys.y[0] + keys.y[1]) / 2, keys.z]));
+    scene.addChild(document.createNode(`key-${name}`).setMesh(mesh).setTranslation([x, (keys.y[0] + keys.y[1]) / 2, keys.z]).setExtras({ dashboard: true }));
   }
 
   // Colors and lights.

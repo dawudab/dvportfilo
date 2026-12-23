@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // three.js's KTX2 decoder, copied in by scripts/build-assets.mjs.
+    "public/basis/**",
   ]),
 ]);
 
