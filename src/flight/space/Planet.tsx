@@ -23,11 +23,19 @@ export type PlanetLook = {
   storm?: number;
   /** A ring system, in planet radii, tilted by `tilt` radians. */
   rings?: { inner: number; outer: number; color: string; tilt: number };
+  /** With real maps: the day map has seas, which glint. */
+  mapWater?: boolean;
+  /** With real maps: a color mixed into the day map, and by how much. */
+  mapTint?: [string, number];
 };
 
-/** A planet's surface maps, as names in its world's files and as loaded textures. */
-export type PlanetMapNames = { day: string; night: string; clouds: string };
-export type PlanetMaps = Record<keyof PlanetMapNames, Texture>;
+/**
+ * A planet's surface maps, as names in its world's files: the day map, and
+ * optionally night lights, clouds and rings. What a planet has no map for
+ * stays generated.
+ */
+export type PlanetMapNames = { day: string; night?: string; clouds?: string; rings?: string };
+export type PlanetMaps = { day: Texture; night?: Texture; clouds?: Texture; rings?: Texture };
 
 /** Bound until a planet's maps arrive. */
 const NO_MAP = new DataTexture(new Uint8Array(4), 1, 1);
@@ -61,6 +69,11 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
           uDay: { value: NO_MAP },
           uNight: { value: NO_MAP },
           uCloudMap: { value: NO_MAP },
+          uHasNight: { value: 0 },
+          uHasClouds: { value: 0 },
+          uWater: { value: look.mapWater ? 1 : 0 },
+          uTintColor: { value: new Color(look.mapTint?.[0] ?? "#ffffff") },
+          uTint: { value: look.mapTint?.[1] ?? 0 },
         },
         vertexShader: /* glsl */ `
           varying vec3 vObj;
@@ -82,8 +95,8 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
           varying vec3 vPosW;
           varying vec2 vUv;
           uniform vec3 uSun;
-          uniform float uTime, uSeed, uLand, uCity, uClouds, uStorm, uMaps;
-          uniform vec3 uOceanDeep, uOceanShallow, uGroundLow, uGroundHigh, uCityColor;
+          uniform float uTime, uSeed, uLand, uCity, uClouds, uStorm, uMaps, uHasNight, uHasClouds, uWater, uTint;
+          uniform vec3 uOceanDeep, uOceanShallow, uGroundLow, uGroundHigh, uCityColor, uTintColor;
           uniform sampler2D uDay, uNight, uCloudMap;
           void main() {
             vec3 p = vObj * 1.9 + uSeed;
@@ -99,9 +112,10 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
             // Bare rock and snow on the highest ground.
             ground = mix(ground, vec3(0.55, 0.53, 0.5), smoothstep(0.72, 0.95, altitude + detail * 0.2) * 0.6);
             vec3 albedo = mix(ocean, ground, landMask);
-            // The real maps: water told from land by its blue, clouds drifting slowly over them.
+            // The real maps: water (where it has seas) told from land by its blue, clouds drifting slowly over them.
             vec3 dayMap = texture2D(uDay, vUv).rgb;
-            float water = smoothstep(0.004, 0.03, dayMap.b - max(dayMap.r, dayMap.g));
+            float water = smoothstep(0.004, 0.03, dayMap.b - max(dayMap.r, dayMap.g)) * uWater;
+            dayMap = mix(dayMap, dot(dayMap, vec3(0.3, 0.59, 0.11)) * uTintColor * 1.8, uTint);
             albedo = mix(albedo, dayMap, uMaps);
             landMask = mix(landMask, 1.0 - water, uMaps);
             coast *= 1.0 - uMaps;
@@ -113,7 +127,7 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
 
             // Clouds drift slowly and shade what is under them.
             float c = smoothstep(0.52, 0.78, fbm(vObj * 3.4 + vec3(uTime * 0.004, 0.0, uSeed))) * uClouds;
-            c = mix(c, texture2D(uCloudMap, vUv + vec2(uTime * 0.0004, 0.0)).r * 0.9, uMaps);
+            c = mix(c, texture2D(uCloudMap, vUv + vec2(uTime * 0.0004, 0.0)).r * 0.9, uMaps * uHasClouds);
             vec3 color = albedo * (0.07 + max(lambert, 0.0) * 0.95);
             float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 60.0) * (1.0 - landMask) * (1.0 - c);
             color += vec3(1.0, 0.86, 0.7) * spec * 0.9 * day;
@@ -129,7 +143,7 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
             float grain = mix(0.02, crisp, aa);
             float night = 1.0 - smoothstep(-0.25, 0.05, lambert);
             float lights = landMask * grain * (cluster * 1.2 + coast * cluster * 1.5 + coast * 0.25) * uCity * night;
-            lights = mix(lights, dot(texture2D(uNight, vUv).rgb, vec3(0.33)) * uCity * night * 1.4, uMaps);
+            lights = mix(lights, dot(texture2D(uNight, vUv).rgb, vec3(0.33)) * uCity * night * 1.4, uMaps * uHasNight);
             color += uCityColor * lights * 1.6 * (1.0 - c * 0.85);
 
             color = mix(color, vec3(0.92, 0.94, 1.0) * (0.05 + max(lambert, 0.0) * 1.05), c * 0.9);
@@ -192,6 +206,8 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
           uInner: { value: look.rings.inner * radius },
           uOuter: { value: look.rings.outer * radius },
           uColor: { value: new Color(look.rings.color) },
+          uRingMap: { value: NO_MAP },
+          uRingMaps: { value: 0 },
         },
         vertexShader: /* glsl */ `
           varying vec3 vPosW;
@@ -204,7 +220,8 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
           ${noiseGLSL}
           varying vec3 vPosW;
           uniform vec3 uSun, uCenter, uColor;
-          uniform float uRadius, uInner, uOuter;
+          uniform float uRadius, uInner, uOuter, uRingMaps;
+          uniform sampler2D uRingMap;
           void main() {
             float r = length(vPosW - uCenter);
             float t = (r - uInner) / (uOuter - uInner);
@@ -213,6 +230,8 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
             float bands = valueNoise(vec3(t * 90.0, 0.0, 0.0)) * 0.6 + valueNoise(vec3(t * 340.0, 3.0, 0.0)) * 0.4;
             float gaps = smoothstep(0.02, 0.05, abs(t - 0.62)) * smoothstep(0.01, 0.03, abs(t - 0.31));
             float density = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.85, 1.0, t)) * (0.25 + bands * 0.75) * gaps;
+            // The real ring map, inner edge to outer, once it has loaded.
+            density = mix(density, texture2D(uRingMap, vec2(t, 0.5)).r, uRingMaps);
             // The planet's shadow across the rings.
             vec3 toPoint = vPosW - uCenter;
             float along = dot(toPoint, uSun);
@@ -231,14 +250,17 @@ export function Planet({ radius, position, look, maps, onSelect }: { radius: num
   useFrame((state, delta) => {
     const u = surface.uniforms;
     u.uTime.value = state.clock.elapsedTime;
-    if (maps) {
-      u.uDay.value = maps.day;
-      u.uNight.value = maps.night;
-      u.uCloudMap.value = maps.clouds;
-    }
+    u.uDay.value = maps?.day ?? NO_MAP;
+    u.uNight.value = maps?.night ?? NO_MAP;
+    u.uCloudMap.value = maps?.clouds ?? NO_MAP;
+    u.uHasNight.value = maps?.night ? 1 : 0;
+    u.uHasClouds.value = maps?.clouds ? 1 : 0;
     // Arriving maps fade in over a second; freed ones (phones) fade straight back.
     u.uMaps.value = maps ? Math.min(1, u.uMaps.value + delta) : 0;
-    if (!maps) u.uDay.value = u.uNight.value = u.uCloudMap.value = NO_MAP;
+    if (rings) {
+      rings.uniforms.uRingMap.value = maps?.rings ?? NO_MAP;
+      rings.uniforms.uRingMaps.value = maps?.rings ? u.uMaps.value : 0;
+    }
   });
 
   return (

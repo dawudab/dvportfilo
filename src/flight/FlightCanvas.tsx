@@ -25,7 +25,7 @@ import { Asteroids } from "./space/Asteroids";
 import { BlackHole } from "./space/BlackHole";
 import { Dust } from "./space/Dust";
 import { Planet } from "./space/Planet";
-import { Starfield } from "./space/Starfield";
+import { MilkyWay, Starfield } from "./space/Starfield";
 import { Sun } from "./space/Sun";
 import { flight, getShared, requestFly } from "./state";
 import { LAUNCH } from "./timing";
@@ -160,14 +160,15 @@ function usePointerLook() {
 function planetMaps(category: CategoryId) {
   const names = worlds[category].planet.maps;
   const textures = worldAssets(category)?.textures;
-  if (!names || !textures?.[names.day] || !textures[names.night] || !textures[names.clouds]) return null;
-  return { day: textures[names.day], night: textures[names.night], clouds: textures[names.clouds] };
+  if (!names || !textures?.[names.day]) return null;
+  const optional = (name?: string) => (name ? textures[name] : undefined);
+  return { day: textures[names.day], night: optional(names.night), clouds: optional(names.clouds), rings: optional(names.rings) };
 }
 
 /** The ship: the camera on the flight track, the cockpit around it, and the scenes it flies through. */
 /**
  * Loads each world's files ahead of the ship: while it is at the stop before
- * the world. Phones keep only the world the ship is in and the next one;
+ * the world. Phones keep only the worlds the ship is in and the next one;
  * computers keep what they load. Runs from the first frame, before the cockpit
  * has loaded. (Until a world is in, the controller holds the ship in its clouds: holds.ts.)
  */
@@ -175,9 +176,12 @@ function WorldLoading({ tier }: { tier: Tier }) {
   const gl = useThree((s) => s.gl);
   const spans = useMemo(() => worldSpans(journey()), []);
   useFrame(() => {
-    const wanted = [spans.find((s) => flight.f >= s.from && flight.f <= s.to), spans.find((s) => s.from > flight.f)].flatMap((s) => (s ? [s.category] : []));
+    // Every world the ship is in (two, between planets: the one it is leaving and the one ahead) and the next.
+    const wanted = [...spans.filter((s) => flight.f >= s.from && flight.f <= s.to), spans.find((s) => s.from > flight.f)].flatMap((s) => (s ? [s.category] : []));
     for (const category of wanted) loadWorld(category, tier, gl);
-    if (tier === "phone") for (const category of heldWorlds()) if (!wanted.includes(category)) releaseWorld(category);
+    if (tier === "phone") for (const category of heldWorlds()) if (category !== "space" && !wanted.includes(category)) releaseWorld(category);
+    // Space's files, after the first world's have started.
+    loadWorld("space", tier, gl);
   });
   return null;
 }
@@ -336,11 +340,13 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     return map.place(p.x, p.z);
   };
 
+  const spaceFiles = worldAssets("space");
   return (
     <>
       <group ref={space}>
+        {spaceFiles?.textures["milky-way"] && <MilkyWay map={spaceFiles.textures["milky-way"]} />}
         <Starfield count={Math.round(12000 * detail)} />
-        <Sun />
+        <Sun map={spaceFiles?.textures.sun} />
         <BlackHole />
         {spans.map(({ category }) => {
           const world = worlds[category];
@@ -357,7 +363,7 @@ function Flight({ model, detail }: { model: string; detail: number }) {
             />
           );
         })}
-        {belt && <Asteroids center={belt.center} across={belt.across} count={Math.round(420 * detail)} />}
+        {belt && <Asteroids center={belt.center} across={belt.across} count={Math.round(420 * detail)} model={spaceFiles?.models.asteroids} />}
         <Dust count={Math.round(500 * detail)} speed={ship.dust} />
         <ambientLight intensity={0.12} />
         <directionalLight ref={sunLight} intensity={2.4} color={palette.sunWarm} />

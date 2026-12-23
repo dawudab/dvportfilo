@@ -2,7 +2,7 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { BufferAttribute, type Group, IcosahedronGeometry, type InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3, Euler } from "three";
+import { type BufferGeometry, BufferAttribute, type Group, IcosahedronGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3, Euler } from "three";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
 
@@ -24,17 +24,36 @@ function rockGeometry(seed: number) {
 
 const VISIBLE_WITHIN = 18000;
 
+/** A rock to repeat: its shape, its surface, and how to center and size it to a radius of 1. */
+type Rock = { geometry: BufferGeometry; material: Material; fit: Matrix4 };
+
+/** The model's rocks (space's `asteroids` file), each centered and sized to a radius of 1. */
+function modelRocks(model: Object3D): Rock[] {
+  return model.children.flatMap((piece) => {
+    const mesh = piece as Mesh;
+    if (!mesh.isMesh) return [];
+    mesh.geometry.computeBoundingSphere();
+    const { center, radius } = mesh.geometry.boundingSphere!;
+    return [{ geometry: mesh.geometry, material: mesh.material as Material, fit: new Matrix4().makeScale(1 / radius, 1 / radius, 1 / radius).multiply(new Matrix4().makeTranslation(-center.x, -center.y, -center.z)) }];
+  });
+}
+
 /**
  * A field of tumbling rocks the ship crosses between planets. It sits across
- * the line of flight, so rocks pass close by the canopy.
+ * the line of flight, so rocks pass close by the canopy. Drawn rocks until
+ * space's files are in; then the real ones.
  */
-export function Asteroids({ center, across, count }: { center: Vector3; across: Vector3; count: number }) {
+export function Asteroids({ center, across, count, model }: { center: Vector3; across: Vector3; count: number; model?: Object3D }) {
   const meshes = useRef<(InstancedMesh | null)[]>([]);
   const group = useRef<Group>(null);
   const camera = useThree((s) => s.camera);
   const geometries = useMemo(() => [11, 23, 37].map(rockGeometry), []);
   const material = useMemo(() => new MeshStandardMaterial({ color: "#5d564f", roughness: 0.95, metalness: 0.05, flatShading: true }), []);
   useDispose(material, ...geometries);
+  const rocks = useMemo<Rock[]>(() => {
+    const real = model ? modelRocks(model) : [];
+    return real.length ? real : geometries.map((geometry) => ({ geometry, material, fit: new Matrix4() }));
+  }, [model, geometries, material]);
 
   const field = useMemo(() => {
     const random = seeded(5);
@@ -53,9 +72,10 @@ export function Asteroids({ center, across, count }: { center: Vector3; across: 
       // Most are small; a few are large.
       const size = 6 + Math.pow(random(), 4) * 140;
       const spin = new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize();
-      return { position, size, spin, speed: 0.05 + random() * 0.2, shape: Math.floor(random() * 3), start: new Euler(random() * 6, random() * 6, random() * 6) };
+      return { position, size, spin, speed: 0.05 + random() * 0.2, pick: random(), start: new Euler(random() * 6, random() * 6, random() * 6) };
     });
   }, [center, across, count]);
+  const shapeOf = (pick: number) => Math.floor(pick * rocks.length);
 
   const matrix = useMemo(() => new Matrix4(), []);
   const turn = useMemo(() => new Quaternion(), []);
@@ -63,12 +83,13 @@ export function Asteroids({ center, across, count }: { center: Vector3; across: 
   const scale = useMemo(() => new Vector3(), []);
 
   const place = (time: number) => {
-    const index = [0, 0, 0];
+    const index = rocks.map(() => 0);
     for (const rock of field) {
+      const shape = shapeOf(rock.pick);
       base.setFromEuler(rock.start);
       turn.setFromAxisAngle(rock.spin, time * rock.speed);
-      matrix.compose(rock.position, base.multiply(turn), scale.setScalar(rock.size));
-      meshes.current[rock.shape]?.setMatrixAt(index[rock.shape]++, matrix);
+      matrix.compose(rock.position, base.multiply(turn), scale.setScalar(rock.size)).multiply(rocks[shape].fit);
+      meshes.current[shape]?.setMatrixAt(index[shape]++, matrix);
     }
     meshes.current.forEach((m) => m && (m.instanceMatrix.needsUpdate = true));
   };
@@ -86,13 +107,13 @@ export function Asteroids({ center, across, count }: { center: Vector3; across: 
 
   return (
     <group ref={group}>
-      {geometries.map((g, shape) => (
+      {rocks.map((r, shape) => (
         <instancedMesh
-          key={shape}
+          key={`${r.geometry.uuid}`}
           ref={(m) => {
             meshes.current[shape] = m;
           }}
-          args={[g, material, field.filter((r) => r.shape === shape).length]}
+          args={[r.geometry, r.material, field.filter((f) => shapeOf(f.pick) === shape).length]}
         />
       ))}
     </group>

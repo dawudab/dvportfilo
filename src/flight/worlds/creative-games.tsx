@@ -25,7 +25,9 @@ import type { Project } from "@/content/types";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
 import { noiseGLSL } from "../shaders/noise";
-import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, SkyDome, worldMaterial } from "./atmosphere";
+import type { WorldAssets } from "./assets";
+import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, BLANK, type SkyImage, SkyDome, skyLookupGLSL, skyTurn, skyUniforms, triplanarGLSL, WorldAir, worldMaterial } from "./atmosphere";
+import { Scatter, scatterAround } from "./models";
 import { SignalBeam, useLandmark } from "./Landmark";
 import type { World } from "./types";
 
@@ -37,14 +39,19 @@ import type { World } from "./types";
  */
 
 const SUN = new Vector3(-0.7, 0.1, 1).normalize();
+/** The dawn picture, dimmed and turned toward teal: first light on a wild world. */
+const DAWN = new Color(0.42, 0.62, 0.62);
+/** Its sun, measured from the HDR; the picture turns to put it at SUN. */
+const SKY_IMAGE: SkyImage = { world: "creative-games", sun: new Vector3(0.876, 0.064, 0.478), gain: DAWN };
+/** Colors read from the sky picture (linear light), shifted the same, so the haze meets the sky. */
 const AIR: Atmosphere = {
   sun: SUN,
-  hazeCool: new Color("#173a3a"),
-  hazeWarm: new Color("#c9875a"),
+  hazeCool: new Color(0.078, 0.115, 0.163).multiply(DAWN),
+  hazeWarm: new Color(0.285, 0.252, 0.293).multiply(DAWN),
   fogDensity: 0.0005,
-  zenith: new Color("#06161d"),
-  upper: new Color("#1d4a48"),
-  sunset: new Color("#f1a15a"),
+  zenith: new Color(0.288, 0.334, 0.42).multiply(DAWN),
+  upper: new Color(0.291, 0.325, 0.381).multiply(DAWN),
+  sunset: new Color(0.294, 0.266, 0.313).multiply(DAWN),
 };
 
 const PORTAL = new Vector3(-80, 105, 260);
@@ -57,20 +64,16 @@ function groundHeight(x: number, z: number) {
 }
 
 const SKY = /* glsl */ `
+  ${skyLookupGLSL}
   void main() {
     vec3 dir = normalize(vWorld - cameraPosition);
-    vec3 col = skyColor(dir);
-    // Soft banks of cloud catching the dawn.
-    vec3 q = vec3(dir.xz / (dir.y + 0.2) * 0.9, 1.0);
-    float cloud = smoothstep(0.45, 0.8, fbm(q)) * smoothstep(0.02, 0.15, dir.y) * (1.0 - smoothstep(0.3, 0.6, dir.y));
-    float toSun = max(dot(dir, uSun), 0.0);
-    col = mix(col, mix(vec3(0.08, 0.16, 0.17), vec3(1.0, 0.62, 0.38), pow(toSun, 3.0)), cloud * 0.7);
+    vec3 col = sky(dir);
     // The last stars.
     col += vec3(0.6, 0.8, 0.8) * step(0.997, hash13(floor(dir * 650.0))) * smoothstep(0.3, 0.9, dir.y) * 0.5;
     gl_FragColor = vec4(col, 1.0);
   }`;
 
-function Ground() {
+function Ground({ textures }: { textures: WorldAssets["textures"] }) {
   const geometry = useMemo(() => {
     const g = new PlaneGeometry(5000, 7000, 150, 210);
     g.rotateX(-Math.PI / 2);
@@ -85,11 +88,19 @@ function Ground() {
       worldMaterial(
         AIR,
         /* glsl */ `
-        uniform float uTime;
+        ${triplanarGLSL}
+        uniform float uTime, uHasMaps;
+        uniform sampler2D uTerrain, uTerrainNormal, uMoss, uMossNormal;
         void main() {
           vec3 n = normalize(vNormalW);
           float moss = fbm(vWorld * 0.02);
           vec3 col = mix(vec3(0.02, 0.06, 0.05), vec3(0.06, 0.14, 0.08), moss);
+          // Real moss on the flats, rock where the ground steepens.
+          if (uHasMaps > 0.5) {
+            float steep = 1.0 - smoothstep(0.8, 0.95, n.y);
+            col *= mix(triplanarDetail(uMoss, vWorld, n, 1.0 / 7.0), triplanarDetail(uTerrain, vWorld, n, 1.0 / 10.0), steep);
+            n = normalize(mix(triplanarNormal(uMossNormal, vWorld, n, 1.0 / 7.0, 0.9), triplanarNormal(uTerrainNormal, vWorld, n, 1.0 / 10.0, 1.1), steep));
+          }
           col *= 0.4 + max(dot(n, uSun), 0.0) * vec3(1.4, 1.1, 0.8);
           // Glowing mats of spores spread across the floor, pulsing slowly.
           float spores = smoothstep(0.62, 0.8, fbm(vWorld * 0.008 + 3.0));
@@ -97,9 +108,16 @@ function Ground() {
           col += vec3(0.15, 0.85, 0.7) * spores * pulse * 0.35;
           gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
         }`,
-        { uTime: { value: 0 } },
+        {
+          uTime: { value: 0 },
+          uTerrain: { value: textures["terrain-color"] ?? BLANK },
+          uTerrainNormal: { value: textures["terrain-normal"] ?? BLANK },
+          uMoss: { value: textures["moss-color"] ?? BLANK },
+          uMossNormal: { value: textures["moss-normal"] ?? BLANK },
+          uHasMaps: { value: textures["terrain-color"] && textures["terrain-normal"] && textures["moss-color"] && textures["moss-normal"] ? 1 : 0 },
+        },
       ),
-    [],
+    [textures],
   );
   useDispose(geometry, material);
   useFrame((state) => {
@@ -396,16 +414,53 @@ function GamePortal({ project }: { project: Project }) {
   );
 }
 
-function CreativeGamesSurface({ projects, detail }: { projects: Project[]; detail: number }) {
+/** Keeps the view from the hover point to the portal clear. */
+function clearOfView(x: number, z: number) {
+  const ab = new Vector3(PORTAL.x - HOVER.x, 0, PORTAL.z - HOVER.z);
+  const t = Math.min(1.1, Math.max(-0.2, ((x - HOVER.x) * ab.x + (z - HOVER.z) * ab.z) / ab.lengthSq()));
+  return Math.hypot(x - (HOVER.x + ab.x * t), z - (HOVER.z + ab.z * t)) > 45;
+}
+
+/**
+ * Real plants and stone under the ship: giant ferns and mossy rocks close by,
+ * glowing mushrooms the size of trees around the portal and out into the haze.
+ */
+function Undergrowth({ models, detail }: { models: WorldAssets["models"]; detail: number }) {
+  const { ferns, "mossy-rocks": rocks, mushrooms } = models;
+  const placements = useMemo(() => {
+    const green = (random: () => number) => new Color().setHSL(0.36 + random() * 0.12, 0.35, 0.45 + random() * 0.3);
+    const stone = (random: () => number) => new Color().setHSL(0.3 + random() * 0.15, 0.12, 0.5 + random() * 0.3);
+    const glow = (random: () => number) => new Color().setHSL(0.45 + random() * 0.2, 0.5, 0.6 + random() * 0.25);
+    const around = { center: new Vector3(HOVER.x - 20, 0, HOVER.z + 80), height: groundHeight, keep: clearOfView };
+    return {
+      ferns: ferns ? scatterAround({ ...around, model: ferns, count: Math.round(140 * detail) + 30, outer: 380, size: [4, 14], tint: green, seed: 41, lean: 0.3 }) : [],
+      rocks: rocks ? scatterAround({ ...around, model: rocks, count: Math.round(50 * detail) + 12, outer: 420, size: [3, 16], tint: stone, seed: 43, lean: 0.4 }) : [],
+      mushrooms: mushrooms ? scatterAround({ ...around, model: mushrooms, count: Math.round(26 * detail) + 8, inner: 70, outer: 900, size: [18, 60], tint: glow, seed: 47, lean: 0.25 }) : [],
+    };
+  }, [ferns, rocks, mushrooms, detail]);
   return (
     <>
-      <SkyDome a={AIR} body={SKY} />
-      <Ground />
+      {ferns && <Scatter model={ferns} placements={placements.ferns} />}
+      {rocks && <Scatter model={rocks} placements={placements.rocks} />}
+      {mushrooms && <Scatter model={mushrooms} placements={placements.mushrooms} />}
+    </>
+  );
+}
+
+function CreativeGamesSurface({ projects, detail, assets }: { projects: Project[]; detail: number; assets: WorldAssets }) {
+  const { textures, models, environment } = assets;
+  const sky = useMemo(() => skyUniforms(AIR, SKY_IMAGE, textures.sky), [textures.sky]);
+  return (
+    <>
+      <SkyDome a={AIR} body={SKY} extra={sky} />
+      <WorldAir a={AIR} environment={environment} turn={skyTurn(AIR, SKY_IMAGE)} intensity={0.9} />
+      <Ground textures={textures} />
+      <Undergrowth models={models} detail={detail} />
       <GiantPlants count={Math.round(320 * detail)} />
       <FloatingIslands count={Math.round(36 * detail)} />
       <Pollen count={Math.round(1500 * detail)} />
       {projects[0] && <GamePortal project={projects[0]} />}
-      <hemisphereLight args={["#4f8a80", "#0a1410", 0.7]} />
+      <hemisphereLight args={["#4f8a80", "#0a1410", 0.4]} />
       <directionalLight position={SUN.clone().multiplyScalar(1000)} intensity={1.6} color="#ffb47a" />
     </>
   );
@@ -423,7 +478,9 @@ export const creativeGames: World = {
       cityColor: "#7ff0c8",
       clouds: 0.5,
       atmosphere: "#8ff2d0",
+      mapTint: ["#3fb89a", 0.55],
     },
+    maps: { day: "planet-day" },
   },
   Surface: CreativeGamesSurface,
   exposure: 1.05,

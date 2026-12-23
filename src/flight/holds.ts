@@ -31,9 +31,9 @@ export function worldSpans(stops: Stop[]) {
 /** How far from the switch, in flight positions, the ship waits: where the clouds are thickest. */
 const CLOUD_WAIT = 0.02;
 
-const ready = new Set<CategoryId>();
+const ready = new Set<string>();
 /** Set by the loaders as a world's files arrive and are freed. */
-export function setWorldReady(world: CategoryId, isReady: boolean) {
+export function setWorldReady(world: string, isReady: boolean) {
   if (isReady) ready.add(world);
   else ready.delete(world);
 }

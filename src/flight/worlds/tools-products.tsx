@@ -10,6 +10,7 @@ import {
   type InstancedMesh,
   Matrix4,
   type Mesh,
+  type Object3D,
   OctahedronGeometry,
   PlaneGeometry,
   Quaternion,
@@ -20,7 +21,9 @@ import type { Project } from "@/content/types";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
 import { noiseGLSL } from "../shaders/noise";
-import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, SkyDome, worldMaterial } from "./atmosphere";
+import type { WorldAssets } from "./assets";
+import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, BLANK, type SkyImage, SkyDome, skyLookupGLSL, skyTurn, skyUniforms, triplanarGLSL, WorldAir, worldMaterial } from "./atmosphere";
+import { type Placement, pieceHeight, pieces, Scatter, scatterAround } from "./models";
 import { LandmarkScreen, SignalBeam, useLandmark } from "./Landmark";
 import type { World } from "./types";
 
@@ -32,14 +35,19 @@ import type { World } from "./types";
  */
 
 const SUN = new Vector3(0.55, 0.16, 1).normalize();
+/** The sunset picture warmed toward the canyon's dust. */
+const WARM = new Color(1.25, 0.95, 0.7);
+/** Its sun, measured from the HDR; the picture turns to put it at SUN. */
+const SKY_IMAGE: SkyImage = { world: "tools-products", sun: new Vector3(0.803, 0.071, 0.592), gain: WARM };
+/** Colors read from the sky picture (linear light), warmed the same, so the haze meets the sky. */
 const AIR: Atmosphere = {
   sun: SUN,
-  hazeCool: new Color("#4a3f3a"),
-  hazeWarm: new Color("#d49a62"),
+  hazeCool: new Color(0.214, 0.294, 0.383).multiply(WARM),
+  hazeWarm: new Color(0.514, 0.44, 0.367).multiply(WARM),
   fogDensity: 0.00055,
-  zenith: new Color("#2c3d52"),
-  upper: new Color("#a07c5c"),
-  sunset: new Color("#f0a35c"),
+  zenith: new Color(0.251, 0.29, 0.367).multiply(WARM),
+  upper: new Color(0.261, 0.352, 0.471).multiply(WARM),
+  sunset: new Color(0.661, 0.546, 0.402).multiply(WARM),
 };
 
 const ENGINE = new Vector3(-70, 0, 230);
@@ -64,9 +72,10 @@ function canyonHeight(x: number, z: number) {
 }
 
 const SKY = /* glsl */ `
+  ${skyLookupGLSL}
   void main() {
     vec3 dir = normalize(vWorld - cameraPosition);
-    vec3 col = skyColor(dir);
+    vec3 col = sky(dir);
     // Dust hanging in the light: brightest toward the sun, low over the rim.
     float toSun = max(dot(dir, uSun), 0.0);
     float dust = fbm(vec3(dir.xz / (dir.y + 0.15) * 1.3, 2.0));
@@ -74,7 +83,20 @@ const SKY = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
   }`;
 
-function Canyon() {
+/** Keeps rocks out of the view from each hover point to its machine. */
+function clearOfViews(x: number, z: number) {
+  const p = new Vector3(x, 0, z);
+  return [
+    [HOVER[0], ENGINE],
+    [HOVER[1], PRESS],
+  ].every(([a, b]) => {
+    const ab = new Vector3(b.x - a.x, 0, b.z - a.z);
+    const t = Math.min(1.3, Math.max(-0.3, new Vector3(p.x - a.x, 0, p.z - a.z).dot(ab) / ab.lengthSq()));
+    return p.distanceTo(new Vector3(a.x + ab.x * t, 0, a.z + ab.z * t)) > 55;
+  });
+}
+
+function Canyon({ textures }: { textures: WorldAssets["textures"] }) {
   const geometry = useMemo(() => {
     const g = new PlaneGeometry(2600, 7000, 170, 380);
     g.rotateX(-Math.PI / 2);
@@ -89,29 +111,83 @@ function Canyon() {
       worldMaterial(
         AIR,
         /* glsl */ `
+        ${triplanarGLSL}
+        uniform sampler2D uRock, uRockNormal, uSand, uSandNormal;
+        uniform float uHasMaps;
         void main() {
           vec3 n = normalize(vNormalW);
+          vec3 flat_n = n;
+          // Real rock on the walls and sand on the flats: their grain and relief.
+          vec3 rockGrain = vec3(1.0), sandGrain = vec3(1.0);
+          if (uHasMaps > 0.5) {
+            float flats = smoothstep(0.75, 0.95, n.y);
+            rockGrain = triplanarDetail(uRock, vWorld, n, 1.0 / 14.0);
+            sandGrain = triplanarDetail(uSand, vWorld, n, 1.0 / 5.0);
+            n = normalize(mix(triplanarNormal(uRockNormal, vWorld, n, 1.0 / 14.0, 1.2), triplanarNormal(uSandNormal, vWorld, n, 1.0 / 5.0, 0.8), flats));
+          }
           // Strata: bands of rock in rust, ochre and sand, broken up by noise.
           float y = vWorld.y + fbm(vWorld * 0.012) * 18.0;
           float band = fract(y / 23.0);
           vec3 rock = mix(vec3(0.34, 0.17, 0.09), vec3(0.6, 0.38, 0.22), smoothstep(0.2, 0.8, band));
           rock = mix(rock, vec3(0.72, 0.56, 0.4), step(0.86, band) * 0.6);
           float grain = fbm(vWorld * 0.08);
-          rock *= 0.7 + grain * 0.5;
+          rock *= (0.7 + grain * 0.5) * rockGrain;
           // Sand gathers on the floor and the flat ledges.
-          float ledge = smoothstep(0.75, 0.95, n.y);
-          rock = mix(rock, vec3(0.55, 0.4, 0.27) * (0.8 + grain * 0.3), ledge);
+          float ledge = smoothstep(0.75, 0.95, flat_n.y);
+          rock = mix(rock, vec3(0.55, 0.4, 0.27) * (0.8 + grain * 0.3) * sandGrain, ledge);
           float sun = max(dot(n, uSun), 0.0);
           vec3 col = rock * (0.16 + vec3(1.5, 1.15, 0.85) * sun);
           // Light bounced off the far wall fills the shadows warmly.
           col += rock * vec3(0.35, 0.2, 0.12) * (1.0 - sun) * 0.35;
           gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
         }`,
+        {
+          uRock: { value: textures["rock-color"] ?? BLANK },
+          uRockNormal: { value: textures["rock-normal"] ?? BLANK },
+          uSand: { value: textures["sand-color"] ?? BLANK },
+          uSandNormal: { value: textures["sand-normal"] ?? BLANK },
+          uHasMaps: { value: textures["rock-color"] && textures["rock-normal"] && textures["sand-color"] && textures["sand-normal"] ? 1 : 0 },
+        },
       ),
-    [],
+    [textures],
   );
   useDispose(geometry, material);
   return <mesh geometry={geometry} material={material} />;
+}
+
+/**
+ * Real rock: great cliff boulders along the canyon floor and at the feet of
+ * its walls, smaller boulders scattered near the ship. Kept out of the views
+ * to the machines.
+ */
+function Rocks({ cliff, boulders, detail }: { cliff?: Object3D; boulders?: Object3D; detail: number }) {
+  const tint = (random: () => number) => new Color().setHSL(0.06 + random() * 0.03, 0.25, 0.55 + random() * 0.25);
+  const placements = useMemo(() => {
+    const along = (seed: number, count: number, model: Object3D, size: [number, number], inner: number, outer: number) =>
+      [HOVER[0], HOVER[1], new Vector3(0, 0, 1100)].flatMap((h, i) =>
+        scatterAround({ model, count, center: new Vector3(canyonCenter(h.z), 0, h.z + 60), inner, outer, size, height: canyonHeight, keep: clearOfViews, tint, seed: seed + i, lean: 0.25 }),
+      );
+    return {
+      cliff: cliff ? along(31, Math.round(16 * detail) + 6, cliff, [14, 55], 60, 420) : [],
+      boulders: boulders ? along(37, Math.round(60 * detail) + 12, boulders, [1.5, 7], 15, 260) : [],
+    };
+  }, [cliff, boulders, detail]);
+  return (
+    <>
+      {cliff && <Scatter model={cliff} placements={placements.cliff} />}
+      {boulders && <Scatter model={boulders} placements={placements.boulders} />}
+    </>
+  );
+}
+
+/** Machinery: the generator model, set on the canyon floor and a ledge, humming beside the products. */
+function Generators({ model }: { model: Object3D }) {
+  const placements = useMemo<Placement[]>(() => {
+    const height = pieceHeight(pieces(model)[0]);
+    const at = (x: number, z: number, tall: number, turn: number): Placement => ({ piece: 0, position: new Vector3(x, canyonHeight(x, z), z), turn, scale: tall / height });
+    return [at(ENGINE.x - 95, ENGINE.z + 40, 34, 0.9), at(PRESS.x + 100, PRESS.z + 30, 30, -1.2), at(canyonCenter(900) - 40, 900, 40, 0.3)];
+  }, [model]);
+  return <Scatter model={model} placements={placements} />;
 }
 
 /** Crystal growing from the canyon walls: clusters of pale cyan points that glow from inside. */
@@ -409,17 +485,22 @@ function PublishingPress({ project, pages }: { project: Project; pages: number }
   );
 }
 
-function ToolsProductsSurface({ projects, detail }: { projects: Project[]; detail: number }) {
+function ToolsProductsSurface({ projects, detail, assets }: { projects: Project[]; detail: number; assets: WorldAssets }) {
+  const { textures, models, environment } = assets;
+  const sky = useMemo(() => skyUniforms(AIR, SKY_IMAGE, textures.sky), [textures.sky]);
   return (
     <>
-      <SkyDome a={AIR} body={SKY} />
-      <Canyon />
+      <SkyDome a={AIR} body={SKY} extra={sky} />
+      <WorldAir a={AIR} environment={environment} turn={skyTurn(AIR, SKY_IMAGE)} intensity={0.9} />
+      <Canyon textures={textures} />
+      <Rocks cliff={models.cliff} boulders={models.boulders} detail={detail} />
+      {models.generator && <Generators model={models.generator} />}
       <Crystals count={Math.round(700 * detail)} />
       <CliffRings />
       <Cableway />
       {projects[0] && <StudioEngine project={projects[0]} />}
       {projects[1] && <PublishingPress project={projects[1]} pages={Math.round(14 * detail) + 4} />}
-      <hemisphereLight args={["#9a8a7a", "#2a1a10", 0.7]} />
+      <hemisphereLight args={["#9a8a7a", "#2a1a10", 0.35]} />
       <directionalLight position={SUN.clone().multiplyScalar(1000)} intensity={2.2} color="#ffc490" />
     </>
   );
@@ -441,9 +522,11 @@ export const toolsProducts: World = {
       ground: ["#5a3420", "#b98552"],
       cityLights: 0.7,
       cityColor: "#8fe9f0",
-      clouds: 0.18,
+      // A little dust: more would haze over the real map.
+      clouds: 0.06,
       atmosphere: "#f0b27a",
     },
+    maps: { day: "planet-day" },
   },
   Surface: ToolsProductsSurface,
   exposure: 1.0,

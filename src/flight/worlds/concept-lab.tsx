@@ -13,16 +13,20 @@ import {
   type Mesh,
   type MeshBasicMaterial,
   Matrix4,
+  type Object3D,
   PlaneGeometry,
   type PointLight,
   Quaternion,
   ShaderMaterial,
+  type Texture,
   Vector3,
 } from "three";
 import type { Project } from "@/content/types";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
-import { type Atmosphere, atmosphereUniforms, SkyDome, worldMaterial } from "./atmosphere";
+import type { WorldAssets } from "./assets";
+import { type Atmosphere, atmosphereUniforms, BLANK, type SkyImage, SkyDome, skyLookupGLSL, skyTurn, skyUniforms, triplanarGLSL, WorldAir, worldMaterial } from "./atmosphere";
+import { Scatter, scatterAround } from "./models";
 import { LandmarkScreen, SignalBeam, useLandmark } from "./Landmark";
 import type { HoverView, World } from "./types";
 
@@ -34,14 +38,19 @@ import type { HoverView, World } from "./types";
  */
 
 const SUN = new Vector3(0.4, 0.06, 1).normalize();
+/** The overcast picture darkened and cooled: storm light. */
+const STORM = new Color(0.32, 0.34, 0.4);
+/** Its brightest patch, measured from the HDR; the picture turns to put it toward SUN. */
+const SKY_IMAGE: SkyImage = { world: "concept-lab", sun: new Vector3(0.806, 0.568, -0.168), gain: STORM };
+/** Colors read from the sky picture (linear light), darkened the same, so the haze meets the sky. */
 const AIR: Atmosphere = {
   sun: SUN,
-  hazeCool: new Color("#262c38"),
-  hazeWarm: new Color("#6b5c58"),
+  hazeCool: new Color(0.188, 0.18, 0.171).multiply(STORM),
+  hazeWarm: new Color(0.353, 0.282, 0.211).multiply(STORM),
   fogDensity: 0.0006,
-  zenith: new Color("#07090e"),
-  upper: new Color("#1e2430"),
-  sunset: new Color("#a3826a"),
+  zenith: new Color(0.519, 0.518, 0.52).multiply(STORM),
+  upper: new Color(0.331, 0.33, 0.329).multiply(STORM),
+  sunset: new Color(0.383, 0.368, 0.351).multiply(STORM),
 };
 
 const MATTERLINE = new Vector3(70, 0, 240);
@@ -66,21 +75,22 @@ function groundHeight(x: number, z: number) {
 }
 
 const SKY = /* glsl */ `
+  ${skyLookupGLSL}
   uniform float uTime, uFlash;
   void main() {
     vec3 dir = normalize(vWorld - cameraPosition);
-    vec3 col = skyColor(dir);
+    vec3 col = sky(dir) * (1.0 + uFlash * 2.5);
     // A low storm deck, rolling slowly; lightning lights it from inside.
     vec3 q = vec3(dir.xz / (dir.y + 0.15) * 1.2 + vec2(uTime * 0.01, 0.0), uTime * 0.02);
     float deck = smoothstep(0.35, 0.75, fbm(q)) * smoothstep(0.0, 0.12, dir.y);
     float cell = smoothstep(0.55, 0.9, fbm(q * 0.6 + 7.0));
     vec3 cloud = mix(vec3(0.05, 0.06, 0.08), vec3(0.24, 0.24, 0.27), fbm(q * 2.0));
     cloud += vec3(0.7, 0.78, 1.0) * uFlash * (0.4 + cell * 2.0);
-    col = mix(col, cloud, deck * 0.92);
+    col = mix(col, cloud, deck * 0.7);
     gl_FragColor = vec4(col, 1.0);
   }`;
 
-function Plain() {
+function Plain({ basalt }: { basalt?: Texture }) {
   const geometry = useMemo(() => {
     const g = new PlaneGeometry(4000, 7000, 140, 220);
     g.rotateX(-Math.PI / 2);
@@ -95,20 +105,24 @@ function Plain() {
       worldMaterial(
         AIR,
         /* glsl */ `
-        uniform float uFlash, uTime;
+        ${triplanarGLSL}
+        uniform float uFlash, uTime, uHasMaps;
+        uniform sampler2D uBasalt;
         void main() {
           vec3 n = normalize(vNormalW);
           float rock = fbm(vWorld * 0.03);
           vec3 col = mix(vec3(0.05, 0.05, 0.06), vec3(0.16, 0.15, 0.15), rock);
+          // The grain of the basalt scans.
+          if (uHasMaps > 0.5) col *= triplanarDetail(uBasalt, vWorld, n, 1.0 / 9.0);
           col *= 0.35 + max(dot(n, uSun), 0.0) * 0.9 + uFlash * 1.6;
           // Seams where the land is still being joined, glowing faintly.
           float seam = 1.0 - smoothstep(0.0, 0.025, abs(fbm(vWorld * 0.006) - 0.5));
           col += vec3(0.45, 0.85, 0.95) * seam * (0.12 + 0.08 * sin(uTime * 1.4 + vWorld.z * 0.02));
           gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
         }`,
-        { uFlash: flash, uTime: { value: 0 } },
+        { uFlash: flash, uTime: { value: 0 }, uBasalt: { value: basalt ?? BLANK }, uHasMaps: { value: basalt ? 1 : 0 } },
       ),
-    [],
+    [basalt],
   );
   useDispose(geometry, material);
   useFrame((state) => {
@@ -336,18 +350,54 @@ function AfterhopStructure({ project }: { project: Project }) {
   );
 }
 
-function ConceptLabSurface({ projects, detail }: { projects: Project[]; detail: number }) {
-  const matterline = projects.find((p) => p.slug === "matterline");
-  const afterhop = projects.find((p) => p.slug === "afterhop");
+/** Keeps the views from each hover point to its structure clear. */
+function clearOfViews(x: number, z: number) {
+  return [
+    [HOVER[0], MATTERLINE],
+    [HOVER[1], AFTERHOP],
+  ].every(([a, b]) => {
+    const abx = b.x - a.x;
+    const abz = b.z - a.z;
+    const t = Math.min(1.2, Math.max(-0.3, ((x - a.x) * abx + (z - a.z) * abz) / (abx * abx + abz * abz)));
+    return Math.hypot(x - (a.x + abx * t), z - (a.z + abz * t)) > 60;
+  });
+}
+
+/** The basalt scans as outcrops breaking through the plain around the structures. */
+function Outcrops({ ground, columns, detail }: { ground?: Object3D; columns?: Object3D; detail: number }) {
+  const placements = useMemo(() => {
+    const tint = (random: () => number) => new Color().setHSL(0.6, 0.05, 0.45 + random() * 0.3);
+    const near = (model: Object3D, count: number, size: [number, number], seed: number) =>
+      HOVER.flatMap((h, i) => scatterAround({ model, count, center: new Vector3(h.x, 0, h.z + 120), inner: 70, outer: 520, size, height: groundHeight, keep: clearOfViews, tint, seed: seed + i, lean: 0.5 }));
+    return {
+      ground: ground ? near(ground, Math.round(12 * detail) + 5, [1.5, 5], 61) : [],
+      columns: columns ? near(columns, Math.round(16 * detail) + 6, [2.5, 8], 67) : [],
+    };
+  }, [ground, columns, detail]);
   return (
     <>
-      <SkyDome a={AIR} body={SKY} extra={{ uFlash: flash, uTime: { value: 0 } }} />
-      <Plain />
+      {ground && <Scatter model={ground} placements={placements.ground} />}
+      {columns && <Scatter model={columns} placements={placements.columns} />}
+    </>
+  );
+}
+
+function ConceptLabSurface({ projects, detail, assets }: { projects: Project[]; detail: number; assets: WorldAssets }) {
+  const matterline = projects.find((p) => p.slug === "matterline");
+  const afterhop = projects.find((p) => p.slug === "afterhop");
+  const { textures, models, environment } = assets;
+  const sky = useMemo(() => ({ uFlash: flash, uTime: { value: 0 }, ...skyUniforms(AIR, SKY_IMAGE, textures.sky) }), [textures.sky]);
+  return (
+    <>
+      <SkyDome a={AIR} body={SKY} extra={sky} />
+      <WorldAir a={AIR} environment={environment} turn={skyTurn(AIR, SKY_IMAGE)} intensity={0.6} />
+      <Plain basalt={textures["basalt-color"]} />
+      <Outcrops ground={models["basalt-ground"]} columns={models["basalt-columns"]} detail={detail} />
       <Fragments count={Math.round(260 * detail)} />
       <Lightning />
       {matterline && <MatterlineStructure project={matterline} />}
       {afterhop && <AfterhopStructure project={afterhop} />}
-      <hemisphereLight args={["#4a5468", "#0a0a0c", 0.6]} />
+      <hemisphereLight args={["#4a5468", "#0a0a0c", 0.35]} />
       <directionalLight position={SUN.clone().multiplyScalar(1000)} intensity={0.9} color="#e0b090" />
     </>
   );
@@ -376,6 +426,7 @@ export const conceptLab: World = {
       storm: 1,
       atmosphere: "#9fb4d0",
     },
+    maps: { day: "planet-day" },
   },
   Surface: ConceptLabSurface,
   exposure: 1.05,

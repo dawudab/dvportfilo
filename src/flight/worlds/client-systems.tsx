@@ -1,20 +1,16 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   Color,
-  Euler,
   InstancedBufferAttribute,
   InstancedMesh,
-  type Material,
   Matrix4,
-  type Mesh,
-  type MeshStandardMaterial,
   type Object3D,
   PlaneGeometry,
   Quaternion,
@@ -27,8 +23,9 @@ import type { Project } from "@/content/types";
 import { noiseGLSL } from "../shaders/noise";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
-import { assetEntry, type WorldAssets } from "./assets";
-import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, SkyDome, WorldFog, worldMaterial as baseMaterial } from "./atmosphere";
+import type { WorldAssets } from "./assets";
+import { type Atmosphere, atmosphereGLSL, atmosphereUniforms, type SkyImage, SkyDome, skyImageBody, skyLookupGLSL, skyUniforms, WorldAir, worldMaterial as baseMaterial } from "./atmosphere";
+import { type Placement, pieceHeight, pieces, Scatter } from "./models";
 import { LandmarkScreen, SignalBeam, useLandmark } from "./Landmark";
 import type { World } from "./types";
 
@@ -43,6 +40,8 @@ import type { World } from "./types";
 const SUN = new Vector3(0.824, 0.21, 0.526).normalize();
 /** How bright the sky image shows: dimmed from the file, so the sky is deep dusk and the city's lights carry the scene. */
 const SKY_GAIN = 0.55;
+/** Its sun is the world's: the picture needs no turn. */
+const SKY_IMAGE: SkyImage = { world: "client-systems", sun: SUN, gain: new Color(SKY_GAIN, SKY_GAIN, SKY_GAIN) };
 /** Colors read from the sky image (linear light), at the same brightness, so the haze and the sky agree. */
 const AIR: Atmosphere = {
   sun: SUN,
@@ -69,37 +68,12 @@ function worldMaterial(fragmentBody: string, extra: Record<string, { value: unkn
   return baseMaterial(AIR, fragmentBody, extra);
 }
 
-/**
- * The sky image, looked up by direction: equirectangular, cropped below the
- * horizon by the build (assets.json `below`). Without the file, the plain sky.
- * Sampled at full size: a smooth sky needs no smaller copies, and their seam would show.
- */
-const SKY_LOOKUP = /* glsl */ `
-  uniform sampler2D uSky;
-  uniform float uSkyBelow, uSkyGain, uHasSky;
-  vec3 sky(vec3 dir) {
-    if (uHasSky < 0.5) return skyColor(dir);
-    float u = atan(dir.z, dir.x) / 6.2831853 + 0.5;
-    float v = (0.5 - asin(clamp(dir.y, -1.0, 1.0)) / 3.1415927) / (0.5 + uSkyBelow);
-    return textureLod(uSky, vec2(u, min(v, 1.0)), 0.0).rgb * uSkyGain;
-  }
-`;
-function skyUniforms(texture: Texture | undefined) {
-  return { uSky: { value: texture ?? null }, uSkyBelow: { value: assetEntry("client-systems", "sky")?.below ?? 0 }, uSkyGain: { value: SKY_GAIN }, uHasSky: { value: texture ? 1 : 0 } };
-}
-
-const SKY = /* glsl */ `
-  ${SKY_LOOKUP}
-  void main() {
-    gl_FragColor = vec4(sky(normalize(vWorld - cameraPosition)), 1.0);
-  }`;
-
 function Sea({ skyTexture }: { skyTexture?: Texture }) {
   const material = useMemo(
     () =>
       worldMaterial(
         /* glsl */ `
-        ${SKY_LOOKUP}
+        ${skyLookupGLSL}
         uniform float uTime;
         float waves(vec2 p) {
           return valueNoise(vec3(p * 0.06, uTime * 0.35)) * 0.6 + valueNoise(vec3(p * 0.21, uTime * 0.6)) * 0.4;
@@ -115,7 +89,7 @@ function Sea({ skyTexture }: { skyTexture?: Texture }) {
           vec3 col = mix(vec3(0.012, 0.03, 0.05), sky(r), fresnel);
           gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
         }`,
-        { uTime: { value: 0 }, ...skyUniforms(skyTexture) },
+        { uTime: { value: 0 }, ...skyUniforms(AIR, SKY_IMAGE, skyTexture) },
       ),
     [skyTexture],
   );
@@ -297,63 +271,32 @@ function Blocks({ towers }: { towers: ReturnType<typeof cityPlan> }) {
 
 /**
  * Near towers: the skyline model's buildings, each standing in for a planned
- * tower of about its height, turned and tinted so repeats don't show. One
- * batch per building.
+ * tower of about its height, turned and tinted so repeats don't show.
  */
-function ModelTowers({ towers, model, environment }: { towers: ReturnType<typeof cityPlan>; model: Object3D; environment: Texture | null }) {
-  const batches = useMemo(() => {
-    const kinds = model.children.filter((o): o is Mesh => (o as Mesh).isMesh);
-    const heights = kinds.map((m) => {
-      m.geometry.computeBoundingBox();
-      return m.geometry.boundingBox!.max.y;
-    });
-    const placed = kinds.map(() => [] as { matrix: Matrix4; tint: Color }[]);
-    const random = seeded(11);
-    for (const t of towers) {
-      // The building nearest in height, scaled the rest of the way.
-      let k = 0;
-      for (let i = 1; i < kinds.length; i++) if (Math.abs(heights[i] - t.size.y) < Math.abs(heights[k] - t.size.y)) k = i;
-      const scale = Math.min(1.5, Math.max(0.35, t.size.y / heights[k]));
-      const turn = new Quaternion().setFromEuler(new Euler(0, Math.floor(random() * 4) * (Math.PI / 2), 0));
-      const tint = new Color().setHSL(0.6 + random() * 0.1, 0.08, 0.75 + random() * 0.3);
-      placed[k].push({ matrix: new Matrix4().compose(t.position, turn, new Vector3(scale, scale, scale)), tint });
-    }
-    return kinds.flatMap((mesh, k) => {
-      if (!placed[k].length) return [];
-      const material = (mesh.material as MeshStandardMaterial).clone();
-      material.envMap = environment;
-      material.envMapIntensity = 0.8;
-      const batch = new InstancedMesh(mesh.geometry, material, placed[k].length);
-      placed[k].forEach((p, i) => {
-        batch.setMatrixAt(i, p.matrix);
-        batch.setColorAt(i, p.tint);
-      });
-      batch.computeBoundingSphere();
-      return [batch];
-    });
-  }, [towers, model, environment]);
-  // The geometry belongs to the loaded model, freed with the world's files; the material copies are this city's.
-  useEffect(() => () => batches.forEach((b) => (b.material as Material).dispose()), [batches]);
-  return (
-    <>
-      {batches.map((b) => (
-        <primitive key={b.uuid} object={b} />
-      ))}
-    </>
-  );
+function towerPlacements(towers: ReturnType<typeof cityPlan>, model: Object3D): Placement[] {
+  const heights = pieces(model).map(pieceHeight);
+  const random = seeded(11);
+  return towers.map((t) => {
+    // The building nearest in height, scaled the rest of the way.
+    let piece = 0;
+    for (let i = 1; i < heights.length; i++) if (Math.abs(heights[i] - t.size.y) < Math.abs(heights[piece] - t.size.y)) piece = i;
+    const scale = Math.min(1.5, Math.max(0.35, t.size.y / heights[piece]));
+    return { piece, position: t.position, turn: Math.floor(random() * 4) * (Math.PI / 2), scale, tint: new Color().setHSL(0.6 + random() * 0.1, 0.08, 0.75 + random() * 0.3) };
+  });
 }
 
 /** The city: model towers near the ship, blocks beyond. */
-function City({ count, towers: model, environment }: { count: number; towers?: Object3D; environment: Texture | null }) {
+function City({ count, towers: model }: { count: number; towers?: Object3D }) {
   const { near, far } = useMemo(() => {
     const plan = cityPlan(count);
     const isNear = (t: (typeof plan)[number]) => !!model && t.position.distanceTo(SHIP_HOVER) < NEAR;
-    return { near: plan.filter(isNear), far: plan.filter((t) => !isNear(t)) };
+    const near = plan.filter(isNear);
+    return { near: model && near.length ? towerPlacements(near, model) : [], far: plan.filter((t) => !isNear(t)) };
   }, [count, model]);
   return (
     <>
       <Blocks towers={far} />
-      {model && near.length > 0 && <ModelTowers towers={near} model={model} environment={environment} />}
+      {model && near.length > 0 && <Scatter model={model} placements={near} />}
     </>
   );
 }
@@ -418,7 +361,7 @@ function TrainingHall({ project, assets }: { project: Project; assets: WorldAsse
   const facing = Math.atan2(SHIP_HOVER.x - HALL_POSITION.x, SHIP_HOVER.z - HALL_POSITION.z);
   const { lit, bind } = useLandmark(project);
   const ribs = useMemo(() => Array.from({ length: 12 }, (_, i) => -60 + i * (120 / 11)), []);
-  const { textures: t, environment } = assets;
+  const { textures: t } = assets;
   // Cast concrete, a texture tile every 8 m on every face.
   const body = useMemo(() => tiledBox(130, 64, 76, 8), []);
   const plaza = useMemo(() => tiledPlane(110, 30, 30), []);
@@ -435,8 +378,6 @@ function TrainingHall({ project, assets }: { project: Project; assets: WorldAsse
           roughnessMap={t["concrete-arm"]}
           roughness={1}
           metalness={0}
-          envMap={environment}
-          envMapIntensity={0.7}
         />
       </mesh>
       <mesh position={[0, 64, -38]} rotation-z={Math.PI / 2}>
@@ -476,7 +417,7 @@ function TrainingHall({ project, assets }: { project: Project; assets: WorldAsse
         <meshBasicMaterial color="#ffd7ad" toneMapped={false} />
       </mesh>
       <mesh position={[0, 0.05, 16]} rotation-x={-Math.PI / 2} geometry={plaza}>
-        <meshStandardMaterial color="#8a8c92" map={t["asphalt-color"]} roughness={0.35} metalness={0.1} envMap={environment} envMapIntensity={0.9} />
+        <meshStandardMaterial color="#8a8c92" map={t["asphalt-color"]} roughness={0.35} metalness={0.1} />
       </mesh>
       <pointLight position={[0, 24, 30]} color="#ff6a52" intensity={3500} distance={200} decay={2} />
       <SignalBeam position={[0, 102, -38]} lit={lit} />
@@ -506,15 +447,15 @@ function tiledPlane(width: number, height: number, tile: number) {
 
 function ClientSystemsSurface({ projects, detail, assets }: { projects: Project[]; detail: number; assets: WorldAssets }) {
   const { textures, models, environment } = assets;
-  const sky = useMemo(() => skyUniforms(textures.sky), [textures.sky]);
+  const sky = useMemo(() => skyUniforms(AIR, SKY_IMAGE, textures.sky), [textures.sky]);
   return (
     <>
-      <SkyDome a={AIR} body={SKY} extra={sky} />
-      <WorldFog a={AIR} />
+      <SkyDome a={AIR} body={skyImageBody} extra={sky} />
+      <WorldAir a={AIR} environment={environment} intensity={0.8} />
       <Sea skyTexture={textures.sky} />
       <Land asphalt={textures["asphalt-color"]} />
       <Hills />
-      <City count={Math.round(1800 * detail)} towers={models.towers} environment={environment} />
+      <City count={Math.round(1800 * detail)} towers={models.towers} />
       <StreetLights count={Math.round(5000 * detail)} />
       {projects[0] && <TrainingHall project={projects[0]} assets={assets} />}
       {/* The last light: the lavender sky overhead, the glow low in the west. */}
@@ -536,6 +477,7 @@ export const clientSystems: World = {
       cityColor: "#ffc27a",
       clouds: 0.55,
       atmosphere: "#7cc9ff",
+      mapWater: true,
     },
     maps: { day: "earth-day", night: "earth-night", clouds: "earth-clouds" },
   },

@@ -2,11 +2,13 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, type Group, ShaderMaterial, Vector3 } from "three";
+import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, type Group, Matrix3, Matrix4, Quaternion, ShaderMaterial, type Texture, Vector3 } from "three";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
 
 const RADIUS = 15000;
+/** Where the galaxy's disc lies: the stars crowd toward it, and the Milky Way picture is turned to match. */
+const BAND_NORMAL = new Vector3(0.3, 1, -0.2).normalize();
 
 /**
  * About 12,000 stars with real-looking brightness and color spread, a
@@ -23,7 +25,7 @@ export function Starfield({ count = 12000 }: { count?: number }) {
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const random = seeded(7);
-    const bandNormal = new Vector3(0.3, 1, -0.2).normalize();
+    const bandNormal = BAND_NORMAL;
     const v = new Vector3();
     const tint = new Color();
     for (let i = 0; i < count; i++) {
@@ -87,6 +89,58 @@ export function Starfield({ count = 12000 }: { count?: number }) {
   return (
     <group ref={group}>
       <points geometry={geometry} material={material} frustumCulled={false} renderOrder={-100} />
+    </group>
+  );
+}
+
+/**
+ * The Milky Way photograph (space's `milky-way` file) behind the stars, its
+ * disc laid along theirs. Faint: the stars stay the bright points.
+ */
+export function MilkyWay({ map }: { map: Texture }) {
+  const group = useRef<Group>(null);
+  const camera = useThree((s) => s.camera);
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        uniforms: {
+          uMap: { value: map },
+          uShown: { value: 0 },
+          // Turns the galaxy's pole (+y in the picture) to the stars' band normal.
+          uTurn: { value: new Matrix3().setFromMatrix4(new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(BAND_NORMAL, new Vector3(0, 1, 0)))) },
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vDir;
+          void main() {
+            vDir = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D uMap;
+          uniform float uShown;
+          uniform mat3 uTurn;
+          varying vec3 vDir;
+          void main() {
+            vec3 d = normalize(uTurn * vDir);
+            vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.1415927);
+            gl_FragColor = vec4(texture2D(uMap, uv).rgb * 0.45 * uShown, 1.0);
+          }`,
+        side: BackSide,
+        depthWrite: false,
+        depthTest: false,
+      }),
+    [map],
+  );
+  useDispose(material);
+  useFrame((_, delta) => {
+    group.current?.position.copy(camera.position);
+    material.uniforms.uShown.value = Math.min(1, material.uniforms.uShown.value + delta * 0.5);
+  });
+  return (
+    <group ref={group}>
+      <mesh material={material} renderOrder={-101} frustumCulled={false}>
+        <sphereGeometry args={[RADIUS * 0.9, 48, 32]} />
+      </mesh>
     </group>
   );
 }

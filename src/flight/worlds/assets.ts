@@ -13,6 +13,9 @@ import { setWorldReady } from "../holds";
  * no files is always ready.
  */
 
+/** A set of files: a world's, or space's (the sun, the Milky Way, the asteroids), loaded once the flight starts and kept. */
+export type FileSet = CategoryId | "space";
+
 /** Which copy of each file a device loads, chosen once at the start (see quality.ts). */
 export type Tier = "phone" | "computer";
 
@@ -25,15 +28,15 @@ export type WorldAssets = {
   environment: Texture | null;
 };
 
-const entries = (world: CategoryId): Entry[] => (list.worlds as Record<string, Entry[]>)[world] ?? [];
-export const assetEntry = (world: CategoryId, name: string) => entries(world).find((e) => e.name === name);
+const entries = (world: FileSet): Entry[] => (list.worlds as Record<string, Entry[]>)[world] ?? [];
+export const assetEntry = (world: FileSet, name: string) => entries(world).find((e) => e.name === name);
 const extensions: Record<string, string> = list.extensions;
-const url = (world: CategoryId, e: Entry, tier: Tier) =>
+const url = (world: FileSet, e: Entry, tier: Tier) =>
   list.files.replace("{world}", world).replace("{name}", e.name).replace("{tier}", tier).replace("{ext}", extensions[e.kind] ?? extensions.other);
 
 const EMPTY: WorldAssets = { textures: {}, models: {}, environment: null };
-const ready = new Map<CategoryId, WorldAssets>();
-const loading = new Set<CategoryId>();
+const ready = new Map<FileSet, WorldAssets>();
+const loading = new Set<FileSet>();
 const listeners = new Set<() => void>();
 let version = 0;
 const notify = () => {
@@ -48,7 +51,7 @@ export const subscribeAssets = (listener: () => void) => {
 export const getAssetsVersion = () => version;
 
 /** The world's files, once all have loaded; null until then. */
-export function worldAssets(world: CategoryId): WorldAssets | null {
+export function worldAssets(world: FileSet): WorldAssets | null {
   return entries(world).length ? (ready.get(world) ?? null) : EMPTY;
 }
 
@@ -62,7 +65,7 @@ function loadersFor(gl: WebGLRenderer) {
 }
 
 /** Starts loading a world's files, if they aren't loaded or loading already. */
-export function loadWorld(world: CategoryId, tier: Tier, gl: WebGLRenderer) {
+export function loadWorld(world: FileSet, tier: Tier, gl: WebGLRenderer) {
   if (ready.has(world) || loading.has(world) || !entries(world).length) return;
   loading.add(world);
   const l = loadersFor(gl);
@@ -94,7 +97,7 @@ export function loadWorld(world: CategoryId, tier: Tier, gl: WebGLRenderer) {
 }
 
 /** Frees a world's files from graphics memory. */
-export function releaseWorld(world: CategoryId) {
+export function releaseWorld(world: FileSet) {
   loading.delete(world);
   const assets = ready.get(world);
   if (!assets) return;
