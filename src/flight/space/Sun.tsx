@@ -1,77 +1,71 @@
 "use client";
 
 import { Billboard } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo } from "react";
-import { AdditiveBlending, Color, DataTexture, ShaderMaterial, type Texture } from "three";
+import { AdditiveBlending, ShaderMaterial } from "three";
 import { useDispose } from "../dispose";
-import { SUN_POSITION, SUN_SIZE } from "../layout";
-import { palette } from "../palette";
-import { noiseGLSL } from "../shaders/noise";
+import { SUN_POSITION, SUN_SIZE, sunCloseness } from "../layout";
+import { noiseVolume, volumeGLSL } from "../shaders/volume";
 
-const NO_MAP = new DataTexture(new Uint8Array(4), 1, 1);
-NO_MAP.needsUpdate = true;
+/** The disc's radius, as a share of the square it is drawn on (center to edge is 1). */
+const DISC = 0.055;
 
 /**
- * The system's star, always facing the ship: a churning surface, arcs of
- * flame at its edge, and a corona that fills the view when the ship flies
- * close. Once space's files are in, its surface is the real map, turning.
+ * The system's star, always facing the ship: a churning surface with dark
+ * spots and bright filaments, and a corona of streamers reaching far out.
+ * Close to it, the corona draws in and dims so the view stays readable.
  */
-export function Sun({ map }: { map?: Texture }) {
+export function Sun() {
+  const gl = useThree((s) => s.gl);
   const material = useMemo(
     () =>
       new ShaderMaterial({
-        uniforms: { uTime: { value: 0 }, uCore: { value: new Color(palette.sunCore) }, uWarm: { value: new Color(palette.sunWarm) }, uMap: { value: NO_MAP }, uMapShown: { value: 0 } },
+        uniforms: { uVolume: { value: noiseVolume(gl) }, uTime: { value: 0 }, uNear: { value: 0 } },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
           void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: /* glsl */ `
-          ${noiseGLSL}
+          ${volumeGLSL}
           varying vec2 vUv;
-          uniform float uTime;
-          uniform vec3 uCore;
-          uniform vec3 uWarm;
-          uniform sampler2D uMap;
-          uniform float uMapShown;
-          const float R = 0.055;
+          uniform float uNear;
+          const float DISC = ${DISC.toFixed(3)};
           void main() {
-            vec2 p = vUv - 0.5;
-            float d = length(p) * 2.0;
-            float angle = atan(p.y, p.x);
-            // The surface: slowly boiling cells, darker toward the limb.
-            vec3 s = vec3(p / R * 3.0, uTime * 0.05);
-            float cells = fbm(s) * 0.6 + fbm(s * 2.7 + 5.0) * 0.4;
-            float limb = sqrt(max(0.0, 1.0 - pow(d / R, 2.0)));
-            float heat = smoothstep(0.25, 0.85, cells * 0.85 + limb * 0.35);
-            vec3 surface = mix(vec3(1.25, 0.5, 0.14), vec3(1.7, 1.3, 0.9), heat) * (0.65 + 0.35 * limb);
-            // The real surface: the disc as a sphere facing the ship, turning slowly.
-            vec2 q = clamp(p / R, -1.0, 1.0);
-            vec3 n = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
-            vec2 uv = vec2(atan(n.x, n.z) / 6.2831853 + 0.5 + uTime * 0.002, 0.5 - asin(n.y) / 3.1415927);
-            vec3 real = texture2D(uMap, uv).rgb * vec3(2.3, 1.5, 0.95) * (0.6 + 0.4 * limb);
-            surface = mix(surface, real, uMapShown);
-            float disc = smoothstep(R, R - 0.002, d);
-            // Arcs of flame just beyond the edge.
-            float arcs = fbm(vec3(angle * 3.0, d * 18.0 - uTime * 0.08, uTime * 0.03));
-            float flare = smoothstep(0.55, 0.85, arcs) * exp(-max(d - R, 0.0) * 60.0) * step(R, d);
-            float corona = exp(-d * 10.0) * 1.6 + exp(-d * 3.0) * 0.3;
-            vec3 color = surface * disc + (vec3(1.4, 0.55, 0.18) * 2.0 * flare + mix(uWarm, uCore, exp(-d * 14.0)) * corona) * (1.0 - disc);
-            // Fades fully to black before the edge of the square it is drawn on.
-            gl_FragColor = vec4(color * smoothstep(1.0, 0.7, d), 1.0);
+            vec2 q = (vUv - 0.5) * 2.0 / DISC;
+            // Distance from the center, in the disc's radii.
+            float x = length(q);
+            float cover = smoothstep(1.0 + fwidth(x), 1.0 - fwidth(x), x);
+            vec3 color = vec3(0.0);
+            if (cover > 0.0) {
+              // The surface as a sphere facing the ship.
+              vec3 p = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
+              vec3 w = warp(p * 1.3 + vec3(0.0, uTime * 0.004, 0.0));
+              float granules = fractal(p * 2.3 + w * 0.16 + vec3(uTime * 0.003)) + 0.5 * fractal(p * 9.0 + w * 0.35 - vec3(0.0, uTime * 0.01, 0.0)) + 0.3 * (1.0 - texture(uVolume, p * 13.0 + w * 0.2).b * 1.6);
+              float spots = smoothstep(0.36, 0.60, fractal(p * 0.75 + w * 0.12 + 0.3));
+              color = mix(vec3(0.62, 0.085, 0.008), vec3(1.75, 0.72, 0.16), clamp01(0.42 + granules * 1.05)) * (0.30 + 0.78 * pow(p.z, 0.6));
+              color = mix(color, vec3(0.12, 0.014, 0.003), spots * 0.85);
+              float filaments = pow(1.0 - abs(fractal(p * 1.6 + w * 0.4 + vec3(0.0, uTime * 0.006, 0.0))), 14.0);
+              color += vec3(2.2, 1.0, 0.25) * filaments * 0.42;
+            }
+            // The corona: streamers that drift outward, fading with distance.
+            vec3 around = vec3(normalize(q + 1e-4), 0.0);
+            float streamers = fractal(around * 1.1 + vec3(0.0, 0.0, uTime * 0.004 - x * 0.10)) + 0.5 * fractal(around * 4.0 + vec3(uTime * 0.006 - x * 0.2));
+            float corona = exp(-(x - 1.0) * 3.0) * (0.75 + 0.9 * streamers) + 0.22 / (x * x * x) * (0.8 + streamers * 0.6);
+            float reach = mix(14.5, 4.4, uNear);
+            vec3 halo = (vec3(1.7, 0.55, 0.13) * max(corona, 0.0) + vec3(1.0, 0.45, 0.16) * 0.09 / (x * x)) * mix(1.0, 0.42, uNear);
+            halo *= smoothstep(reach, reach * 0.45, x);
+            gl_FragColor = vec4(color * cover + halo * mix(1.0, 0.15, cover), 1.0);
           }`,
         transparent: true,
         depthWrite: false,
         blending: AdditiveBlending,
-        toneMapped: false,
       }),
-    [],
+    [gl],
   );
   useDispose(material);
-  useFrame((state, delta) => {
-    const u = material.uniforms;
-    u.uTime.value = state.clock.elapsedTime;
-    u.uMap.value = map ?? NO_MAP;
-    u.uMapShown.value = map ? Math.min(1, u.uMapShown.value + delta) : 0;
+  useFrame((state) => {
+    material.uniforms.uTime.value = state.clock.elapsedTime;
+    material.uniforms.uNear.value = sunCloseness(state.camera.position);
   });
   return (
     <Billboard position={SUN_POSITION}>

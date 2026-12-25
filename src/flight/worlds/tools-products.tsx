@@ -516,17 +516,11 @@ export const toolsProducts: World = {
   planet: {
     radius: 1250,
     look: {
-      seed: 8.2,
-      land: 0.86,
-      ocean: ["#1a120c", "#3b2a1c"],
-      ground: ["#5a3420", "#b98552"],
-      cityLights: 0.7,
-      cityColor: "#8fe9f0",
-      // A little dust: more would haze over the real map.
-      clouds: 0.06,
-      atmosphere: "#f0b27a",
+      surface: "rust",
+      air: [0.95, 0.52, 0.3],
+      spin: 0.6,
     },
-    maps: { day: "planet-day" },
+    nebula: [0.24, 0.09, 0.04, 0.5],
   },
   Surface: ToolsProductsSurface,
   exposure: 1.0,

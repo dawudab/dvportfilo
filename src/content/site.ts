@@ -91,16 +91,6 @@ export const credits = [
     changes: "Split into separate towers, repeated, turned and tinted; flares removed; compressed.",
   },
   {
-    part: "Planets, the sun and the Milky Way",
-    work: "Planet textures",
-    workUrl: "https://www.solarsystemscope.com/textures/",
-    author: "Solar System Scope",
-    authorUrl: "https://www.solarsystemscope.com/",
-    license: "CC BY 4.0",
-    licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
-    changes: "Earth, Mars, Ceres, Haumea, Eris, ring, sun and Milky Way maps resized and compressed; Ceres tinted, the Milky Way brightened.",
-  },
-  {
     part: "Tools & Products machinery",
     work: "SCIFI GENERATOR",
     workUrl: "https://sketchfab.com/3d-models/scifi-generator-bf2e1a087adb4628a376ffbed17c41ff",

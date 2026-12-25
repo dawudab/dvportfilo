@@ -412,7 +412,7 @@ test.describe("The flight", () => {
     test.setTimeout(90000);
     const errors = watchErrors(page);
     let fetched = 0;
-    page.on("request", (r) => r.url().includes("/worlds/client-systems/earth-day.phone.") && fetched++);
+    page.on("request", (r) => r.url().includes("/worlds/client-systems/sky.phone.") && fetched++);
     await launched(page);
     await page.goto(MPK_PATH);
     await flightReady(page);

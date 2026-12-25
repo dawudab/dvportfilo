@@ -158,14 +158,6 @@ Required attribution:
 
 > This work is based on "Asteroids Pack" (https://sketchfab.com/3d-models/asteroids-pack-rocky-version-adde1ecf129e4509be8af61b84bafa85) by SebastianSosnowski (https://sketchfab.com/SebastianSosnowski) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-### Planets, the sun and the Milky Way: Solar System Scope
-
-- Source: https://www.solarsystemscope.com/textures/
-- License: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
-- Kept out of git in `assets-src/planet-maps/`.
-- Files: `8k_earth_daymap.jpg`, `8k_earth_nightmap.jpg`, `8k_earth_clouds.jpg` (Client Systems), `8k_mars.jpg` (Tools & Products), `4k_ceres_fictional.jpg` (Creative & Games, tinted teal in the shader), `4k_haumea_fictional.jpg` (Concept Lab), `4k_eris_fictional.jpg` and `8k_saturn_ring_alpha.png` (Partnerships; the ring's alpha channel becomes its map), `8k_sun.jpg` and `8k_stars_milky_way.jpg` (space; the Milky Way brightened 2.2×).
-- Changes: resized (2048 px on phones, 4096 on computers; the sun 1024/2048) and compressed to KTX2.
-
 ### Skies, materials and rocks: Poly Haven (CC0)
 
 - License: CC0, https://polyhaven.com/license. No credit is required; it is given here anyway.
@@ -198,8 +190,8 @@ Required attribution:
 
 Generated in the browser, alongside the files above (and in their place until those load):
 
-- Starfield, dust, the black hole, the sun's corona and flares (`src/flight/space/`)
-- Planets' generated surfaces, clouds, lightning and atmospheres (`src/flight/space/Planet.tsx`, `src/flight/shaders/noise.ts`)
+- Starfield, nebula, dust, the black hole and the sun (`src/flight/space/`)
+- Every planet: surfaces, relief, clouds, lightning, night glow, air and rings (`src/flight/space/Planet.tsx`, `src/flight/space/planetSurfaces.ts`), all drawn from one noise volume made on the GPU at start (`src/flight/shaders/volume.ts`)
 - Each world's terrain shape, sea, haze, crystals, rings, cableway, pollen, floating islands, lightning, sky rings, far city blocks and street lights, and every landmark (`src/flight/worlds/`)
 - Cockpit instrument screens (`src/flight/cockpit/instruments.ts`) and canopy scratches (`src/flight/cockpit/glass.ts`)
 - The cockpit's own light comes from code-built light panels (drei `Lightformer`); each world's light comes from its small HDR.
@@ -216,7 +208,7 @@ Measured by `tests/budgets.spec.ts`. Budgets: 5 MB (phone) and 8 MB (computer) b
 | Creative & Games | 2.78 MB | 7.73 MB |
 | Concept Lab | 2.36 MB | 6.12 MB |
 | Partnerships | 2.76 MB | 7.12 MB |
-| Space (sun, Milky Way, asteroids) | 1.08 MB | 2.73 MB |
+| Space (asteroids) | 1.08 MB | 2.73 MB |
 
 ## Sound
 

@@ -8,9 +8,6 @@
   },
   "worlds": {
     "client-systems": [
-      { "name": "earth-day", "kind": "color", "source": "planet-maps/8k_earth_daymap.jpg", "width": { "phone": 2048, "computer": 4096 } },
-      { "name": "earth-night", "kind": "color", "source": "planet-maps/8k_earth_nightmap.jpg", "width": { "phone": 2048, "computer": 4096 } },
-      { "name": "earth-clouds", "kind": "data", "source": "planet-maps/8k_earth_clouds.jpg", "width": { "phone": 2048, "computer": 2048 } },
       { "name": "sky", "kind": "sky", "source": "sky-qwantani-dusk/tonemapped.jpg", "below": 0.06, "width": { "phone": 2048, "computer": 3072 } },
       { "name": "sky-light", "kind": "light", "source": "sky-qwantani-dusk/qwantani_dusk_2_puresky_1k.hdr", "width": { "phone": 128, "computer": 128 } },
       { "name": "asphalt-color", "kind": "color", "source": "asphalt/aerial_asphalt_01_diff_2k.jpg", "width": { "phone": 1024, "computer": 2048 } },
@@ -20,7 +17,6 @@
       { "name": "towers", "kind": "model", "source": "city-towers/scene.gltf", "pieces": "each", "drop": "flare", "width": { "phone": 512, "computer": 1024 } }
     ],
     "tools-products": [
-      { "name": "planet-day", "kind": "color", "source": "planet-maps/8k_mars.jpg", "width": { "phone": 2048, "computer": 4096 } },
       { "name": "sky", "kind": "sky", "source": "sky-industrial-sunset/tonemapped.jpg", "below": 0.06, "width": { "phone": 2048, "computer": 3072 } },
       { "name": "sky-light", "kind": "light", "source": "sky-industrial-sunset/industrial_sunset_puresky_1k.hdr", "width": { "phone": 128, "computer": 128 } },
       { "name": "rock-color", "kind": "color", "source": "rock-face-03/rock_face_03_diff_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
@@ -32,7 +28,6 @@
       { "name": "generator", "kind": "model", "source": "generator/scene.gltf", "simplify": { "phone": 0.25, "computer": 0.6 }, "width": { "phone": 256, "computer": 512 } }
     ],
     "creative-games": [
-      { "name": "planet-day", "kind": "color", "source": "planet-maps/4k_ceres_fictional.jpg", "width": { "phone": 2048, "computer": 4096 } },
       { "name": "sky", "kind": "sky", "source": "sky-citrus-orchard/tonemapped.jpg", "below": 0.06, "width": { "phone": 2048, "computer": 3072 } },
       { "name": "sky-light", "kind": "light", "source": "sky-citrus-orchard/citrus_orchard_road_puresky_1k.hdr", "width": { "phone": 128, "computer": 128 } },
       { "name": "terrain-color", "kind": "color", "source": "rocky-terrain-02/rocky_terrain_02_diff_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
@@ -44,7 +39,6 @@
       { "name": "mushrooms", "kind": "model", "source": "mushroom/scene.gltf", "pieces": "each", "width": { "phone": 512, "computer": 1024 } }
     ],
     "concept-lab": [
-      { "name": "planet-day", "kind": "color", "source": "planet-maps/4k_haumea_fictional.jpg", "width": { "phone": 2048, "computer": 4096 } },
       { "name": "sky", "kind": "sky", "source": "sky-overcast-soil/tonemapped.jpg", "below": 0.06, "width": { "phone": 2048, "computer": 3072 } },
       { "name": "sky-light", "kind": "light", "source": "sky-overcast-soil/overcast_soil_puresky_1k.hdr", "width": { "phone": 128, "computer": 128 } },
       { "name": "basalt-color", "kind": "color", "source": "basalt-ground/textures/Mostovaya3-100k_baseColor.jpeg", "width": { "phone": 1024, "computer": 2048 } },
@@ -52,8 +46,6 @@
       { "name": "basalt-columns", "kind": "model", "source": "basalt-columns/scene.gltf", "simplify": { "phone": 0.12, "computer": 0.3 }, "width": { "phone": 1024, "computer": 2048 } }
     ],
     "partnerships": [
-      { "name": "planet-day", "kind": "color", "source": "planet-maps/4k_eris_fictional.jpg", "width": { "phone": 2048, "computer": 4096 } },
-      { "name": "planet-rings", "kind": "data", "source": "planet-maps/8k_saturn_ring_alpha.png", "alpha": true, "width": { "phone": 2048, "computer": 4096 } },
       { "name": "sky", "kind": "sky", "source": "sky-qwantani-moonrise/tonemapped.jpg", "below": 0.06, "width": { "phone": 2048, "computer": 3072 } },
       { "name": "sky-light", "kind": "light", "source": "sky-qwantani-moonrise/qwantani_moonrise_puresky_1k.hdr", "width": { "phone": 128, "computer": 128 } },
       { "name": "snow-color", "kind": "color", "source": "snow-02/snow_02_diff_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
@@ -65,8 +57,6 @@
       { "name": "tower", "kind": "model", "source": "radio-tower/scene.gltf", "width": { "phone": 512, "computer": 1024 } }
     ],
     "space": [
-      { "name": "sun", "kind": "color", "source": "planet-maps/8k_sun.jpg", "width": { "phone": 1024, "computer": 2048 } },
-      { "name": "milky-way", "kind": "color", "source": "planet-maps/8k_stars_milky_way.jpg", "brighten": 2.2, "width": { "phone": 2048, "computer": 4096 } },
       { "name": "asteroids", "kind": "model", "source": "asteroids/scene.gltf", "pieces": "each", "width": { "phone": 512, "computer": 1024 } }
     ]
   }

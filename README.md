@@ -50,8 +50,13 @@ Each project's screen shows a dated capture of its public page, in
   `models.tsx` and the landmark behaviour in `Landmark.tsx`. A new category
   needs its registry entries, one world file, its images and its files in
   `assets.json`.
+- **Space.** Planets, the sun and the nebula are drawn in code, with no image
+  files: every one reads one tiling noise volume made on the GPU at start
+  (`src/flight/shaders/volume.ts`). A world's `planet` picks one of the five
+  surfaces in `src/flight/space/planetSurfaces.ts`, its air color and its
+  nebula tint.
 - **World files.** `src/flight/assets.json` is the one list of what each world
-  (and space: the sun, Milky Way and asteroids) loads, with the size budgets.
+  (and space: the asteroids) loads, with the size budgets.
   `node scripts/build-assets.mjs [world …]` builds every file in a phone and a
   computer copy from `assets-src/` (KTX2 textures, simplified meshopt models,
   a small HDR for light); it needs KTX-Software 4's `ktx` on `PATH`.

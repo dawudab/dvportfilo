@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { Vector3 } from "three";
 import type { Project } from "@/content/types";
-import type { PlanetLook, PlanetMapNames } from "../space/Planet";
+import type { PlanetLook } from "../space/Planet";
 import type { WorldAssets } from "./assets";
 
 type Vec3 = [number, number, number];
@@ -11,8 +11,8 @@ export type HoverView = { position: Vec3; lookAt: Vec3; lookAtCentered: Vec3 };
 
 /** One planet's world: how it looks from space, and its surface. */
 export type World = {
-  /** `maps`: the names of its surface maps in the world's files (assets.json), shown once loaded; until then, `look`. */
-  planet: { look: PlanetLook; radius: number; maps?: PlanetMapNames };
+  /** `nebula`: the glow the galaxy behind takes on near it (color and strength). */
+  planet: { look: PlanetLook; radius: number; nebula: [number, number, number, number] };
   /** The surface. `detail` scales how many small things it draws, by quality level; `assets` are the world's loaded files. */
   Surface: ComponentType<{ projects: Project[]; detail: number; assets: WorldAssets }>;
   /** The picture's exposure on the surface, set once for the world (space uses SPACE_EXPOSURE). */

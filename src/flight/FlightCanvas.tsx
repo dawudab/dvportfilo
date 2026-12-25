@@ -15,7 +15,7 @@ import definition from "./cockpit/definition.json";
 import { Hologram } from "./cockpit/Hologram";
 import { systemMap } from "./cockpit/readout";
 import { WindowEffects, type WindowState } from "./cockpit/WindowEffects";
-import { SUN_POSITION, planetPosition, towardSun } from "./layout";
+import { BLACK_HOLE_POSITION, SUN_POSITION, planetPosition, sunCloseness, towardSun } from "./layout";
 import { setFlightMode } from "./mode";
 import { palette } from "./palette";
 import { setLoadProgress } from "./progress";
@@ -25,7 +25,7 @@ import { Asteroids } from "./space/Asteroids";
 import { BlackHole } from "./space/BlackHole";
 import { Dust } from "./space/Dust";
 import { Planet } from "./space/Planet";
-import { MilkyWay, Starfield } from "./space/Starfield";
+import { Nebula, type NebulaTint, Starfield } from "./space/Starfield";
 import { Sun } from "./space/Sun";
 import { flight, getShared, requestFly } from "./state";
 import { LAUNCH } from "./timing";
@@ -156,15 +156,6 @@ function usePointerLook() {
   return look;
 }
 
-/** A planet's real maps, once its world's files are in. */
-function planetMaps(category: CategoryId) {
-  const names = worlds[category].planet.maps;
-  const textures = worldAssets(category)?.textures;
-  if (!names || !textures?.[names.day]) return null;
-  const optional = (name?: string) => (name ? textures[name] : undefined);
-  return { day: textures[names.day], night: optional(names.night), clouds: optional(names.clouds), rings: optional(names.rings) };
-}
-
 /** The ship: the camera on the flight track, the cockpit around it, and the scenes it flies through. */
 /**
  * Loads each world's files ahead of the ship: while it is at the stop before
@@ -197,6 +188,15 @@ function Flight({ model, detail }: { model: string; detail: number }) {
   const track = useMemo(() => buildTrack(stops, !dashboard), [stops, dashboard]);
   const map = useMemo(() => systemMap(stops), [stops]);
   const spans = useMemo(() => worldSpans(stops), [stops]);
+  // The nebula glows in each planet's color near it, warm near the sun and the black hole.
+  const nebulaTints = useMemo<NebulaTint[]>(
+    () => [
+      ...spans.map(({ category }) => ({ position: planetPosition(category), reach: 14000, color: worlds[category].planet.nebula })),
+      { position: SUN_POSITION, reach: 42000, color: [0.3, 0.12, 0.04, 0.5] },
+      { position: BLACK_HOLE_POSITION, reach: 30000, color: [0.16, 0.07, 0.03, 0.4] },
+    ],
+    [spans],
+  );
   const look = usePointerLook();
   // Re-rendered as worlds' files arrive and go.
   useSyncExternalStore(subscribeAssets, getAssetsVersion, () => 0);
@@ -310,7 +310,7 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     camera.updateProjectionMatrix();
 
     // Near the sun the glass tints and warm light fills the cockpit.
-    const nearSun = pose.scene === "space" ? smooth(42000, 15000, camera.position.distanceTo(SUN_POSITION)) : 0;
+    const nearSun = pose.scene === "space" ? sunCloseness(camera.position) : 0;
     ship.window.cloud = pose.cloud;
     ship.window.heat = moving ? pose.heat : 0;
     ship.window.tint = nearSun * 0.9;
@@ -344,9 +344,9 @@ function Flight({ model, detail }: { model: string; detail: number }) {
   return (
     <>
       <group ref={space}>
-        {spaceFiles?.textures["milky-way"] && <MilkyWay map={spaceFiles.textures["milky-way"]} />}
+        <Nebula tints={nebulaTints} />
         <Starfield count={Math.round(12000 * detail)} />
-        <Sun map={spaceFiles?.textures.sun} />
+        <Sun />
         <BlackHole />
         {spans.map(({ category }) => {
           const world = worlds[category];
@@ -358,7 +358,6 @@ function Flight({ model, detail }: { model: string; detail: number }) {
               radius={world.planet.radius}
               position={planetPosition(category)}
               look={world.planet.look}
-              maps={planetMaps(category)}
               onSelect={() => requestFly(Math.round(flight.f) === planetStop && firstLandmark ? firstLandmark.key : category)}
             />
           );

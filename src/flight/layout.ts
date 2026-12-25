@@ -34,6 +34,12 @@ export function planetPosition(category: CategoryId): Vector3 {
     .addScaledVector(UP, -500 * side);
 }
 
+/** How close a point is to the sun: 0 out among the planets, 1 at its stop. */
+export function sunCloseness(point: Vector3) {
+  const t = Math.min(1, Math.max(0, (42000 - point.distanceTo(SUN_POSITION)) / (42000 - 15000)));
+  return t * t * (3 - 2 * t);
+}
+
 /** The direction sunlight travels to reach a point: what lights it. */
 export function towardSun(point: Vector3) {
   return SUN_POSITION.clone().sub(point).normalize();
