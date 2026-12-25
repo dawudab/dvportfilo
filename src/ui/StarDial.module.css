@@ -1,0 +1,124 @@
+.dial {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.dial svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ring {
+  fill: none;
+  stroke: rgb(156 232 221 / 0.16);
+  stroke-width: 0.8;
+}
+
+/* Out of the drawing, on a layer of its own: turning inside it would repaint the whole dial every frame. */
+.sweep {
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background: conic-gradient(rgb(156 232 221 / 0.1) 45deg, transparent 0);
+  will-change: transform;
+  animation: sweep 7s linear infinite;
+}
+
+@keyframes sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+:global(html[data-motion="off"]) .sweep {
+  animation: none;
+}
+
+.route {
+  fill: none;
+  stroke: rgb(196 211 209 / 0.4);
+  stroke-width: 1;
+  stroke-dasharray: 2.5 3;
+}
+
+.ship {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.2;
+}
+
+.stop {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* Larger than the dot it stands for. */
+.stop a {
+  position: absolute;
+  width: 13cqw;
+  height: 13cqw;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+.dial {
+  container-type: inline-size;
+}
+
+.stop a:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.name {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: #071012;
+  background: var(--glass-text);
+  border-radius: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stop:hover {
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .stop a:hover .name {
+    opacity: 1;
+  }
+}
+
+/* On the console, inside the dial's ring; placed by cockpit/surfaces.ts. */
+.dial[data-surface] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  transform-origin: 0 0;
+  transform: scale(0);
+}
+
+:global(html:not([data-layout="desktop"])) .dial[data-surface] {
+  display: none;
+}
+
+/* In the star map page, which has it on phones only. */
+.dial:not([data-surface]) {
+  width: min(100%, 340px);
+  margin: 0 auto 1rem;
+}
+
+:global(html[data-layout="desktop"]) .dial:not([data-surface]) {
+  display: none;
+}

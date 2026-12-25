@@ -9,7 +9,7 @@
   display: none;
 }
 
-.glass {
+.card {
   max-width: 44rem;
   margin: 0 auto;
   padding: clamp(3rem, 10vh, 6rem) 0 2rem;
@@ -28,8 +28,8 @@
 }
 
 /*
- * The flight: each section is its stretch of scroll; its text sits on the
- * glass, faded in and out by the flight controller.
+ * The flight: each section is its stretch of scroll; its card sits on the
+ * main display, faded in and out by the flight controller.
  */
 :global(html[data-flight="on"]) .stop {
   display: block;
@@ -37,27 +37,27 @@
   padding: 0;
 }
 
-:global(html[data-flight="on"]) .glass {
-  /* Pinned to the canopy's window surface by cockpit/surfaces.ts: it moves and tilts with the glass. Until then, here. */
+:global(html[data-flight="on"]) .card {
+  /* Placed on the main display by cockpit/surfaces.ts: it moves with the ship. Until then, here. */
   position: fixed;
   top: 0;
   left: 0;
   z-index: 2;
-  width: min(36rem, 86vw);
-  height: 60vh;
+  width: 640px;
+  height: 247px;
   max-width: none;
   margin: 0;
   padding: 0;
   display: flex;
-  align-items: center;
+  /* It covers the display's own flight page. */
+  background: linear-gradient(#0b1517, var(--console-2) 60%);
   transform-origin: 0 0;
-  transform: translate(6vw, 20vh);
-  pointer-events: none;
+  transform: translate(calc(50vw - 320px), 56vh);
   opacity: 0;
   visibility: hidden;
 }
 
-/* The details sit on the main screen; the controller shows the ship's stop's while the screen rests on them. */
+/* The details cover the stop's card on the main display; the controller shows the ship's stop's while they are open. */
 :global(html[data-flight="on"]) .details {
   position: fixed;
   top: 0;
@@ -65,13 +65,13 @@
   z-index: 5;
   max-width: none;
   margin: 0;
-  padding: 24px 36px;
+  padding: 18px 26px;
   transform-origin: 0 0;
   transform: scale(0);
   overflow: hidden;
-  font-size: 18px;
+  font-size: 17px;
   color: var(--glass-text);
-  text-shadow: 0 0 8px rgb(156 232 221 / 0.3);
+  background: var(--console-2);
   visibility: hidden;
 }
 
@@ -92,22 +92,15 @@
   margin-top: 20px;
 }
 
-/* Arriving, the window text flickers on like a hologram. None with motion off. */
-:global(html[data-flight="on"]:not([data-motion="off"])) .glass[data-arrived] > * {
-  animation: hologram-on 260ms steps(7);
+/* Arriving, the card comes up on the display. None with motion off. */
+:global(html[data-flight="on"]:not([data-motion="off"])) .card[data-arrived] > * {
+  animation: card-on 260ms ease-out;
 }
 
 /* Before the controller takes over, show the page's own stop. */
-:global(html[data-flight="on"]:not([data-flight-ready])) .stop[data-current] .glass {
+:global(html[data-flight="on"]:not([data-flight-ready])) .stop[data-current] .card {
   opacity: 1;
   visibility: visible;
-}
-
-:global(html[data-flight="on"][data-layout="desktop"]) .home {
-  width: 100vw;
-  height: 40vh;
-  transform: translateY(12vh);
-  justify-content: center;
 }
 
 :global(html[data-flight="on"]) .fade {
@@ -120,7 +113,7 @@
   pointer-events: none;
 }
 
-/* On the window, at the foot of the glass, placed by cockpit/surfaces.ts. */
+/* At the foot of the main display, placed by cockpit/surfaces.ts. */
 :global(html[data-flight="on"]) .cue {
   display: flex;
   position: fixed;
@@ -132,15 +125,11 @@
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding-bottom: 24px;
-  gap: 0.5rem;
-  font-family: var(--font-display);
-  font-stretch: 112%;
-  font-size: 12px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  padding-bottom: 18px;
+  gap: 0.25rem;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--glass-text-2);
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.9);
   opacity: 0;
   transition: opacity 600ms ease;
   pointer-events: none;
@@ -170,16 +159,17 @@
 }
 
 /*
- * Phones: each stop's text sits on the ship screen, above its bar, with
- * nothing over the view. Its details rise over the ship screen when opened
+ * Phones: each stop's card sits on the ship screen, under the course slider
+ * and above the bar, with nothing over the view. Its details rise over the ship screen when opened
  * (styled with the other opened pages, in globals.css).
  */
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .glass {
-  top: var(--screen-top);
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .card {
+  top: calc(var(--course-top) + var(--course-h));
   left: var(--screen-left);
   right: 0;
   bottom: var(--bar-h);
-  padding: 12px var(--screen-pad);
+  padding: 4px var(--screen-pad) 12px;
+  background: none;
   /* Centered when it fits; from the top, scrolling, when it doesn't. */
   align-items: safe center;
   overflow-y: auto;
@@ -187,10 +177,6 @@
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .details:not([data-shown]) {
   display: none;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .home {
-  justify-content: center;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .cue {

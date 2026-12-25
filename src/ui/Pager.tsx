@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./Pager.module.css";
 
 /**
- * A page whose text may run longer than the desktop main screen. There the
+ * A page whose text may run longer than the desktop main display. There the
  * text flows into screen-sized columns, shown one at a time with Back and
  * Next; nothing scrolls inside the screen. On phones and in the text version
  * it is plain flow, and the page scrolls.

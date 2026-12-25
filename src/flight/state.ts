@@ -18,6 +18,10 @@ export const flight = {
   wake: 0,
   /** Motion setting: off shows one finished still per stop. */
   motion: true,
+  /** The stop the ship is flying to by itself, chosen on a link or the course slider; null while the visitor flies. */
+  course: null as number | null,
+  /** The stop the course slider is held over, before it is let go. */
+  hand: null as number | null,
   /** The dashboard key under the pointer or keyboard focus, and the one held down: lit and pressed in by the cockpit. */
   keys: { lit: null as string | null, pressed: null as string | null },
 };
@@ -76,7 +80,21 @@ export function dropPage() {
   return true;
 }
 
-/** Asks the flight to fly to a stop, by key: used by planets and landmarks selected in the 3D view. */
+const followers = new Set<(f: number) => void>();
+
+/** Calls `follower` with the flight position whenever it changes, for the parts of the page that move with the ship. */
+export function followFlight(follower: (f: number) => void) {
+  followers.add(follower);
+  follower(flight.f);
+  return () => void followers.delete(follower);
+}
+
+/** Tells the followers that the ship has moved: called by the controller. */
+export function flightMoved() {
+  followers.forEach((follower) => follower(flight.f));
+}
+
+/** Asks the flight to fly to a stop, by key: used by planets and landmarks selected in the 3D view, and the course slider. */
 export function requestFly(key: string) {
   window.dispatchEvent(new CustomEvent("dv:fly", { detail: key }));
 }

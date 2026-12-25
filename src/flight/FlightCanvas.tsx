@@ -13,7 +13,7 @@ import type { CategoryId } from "@/content/types";
 import { Cockpit, type CockpitMotion } from "./cockpit/Cockpit";
 import definition from "./cockpit/definition.json";
 import { Hologram } from "./cockpit/Hologram";
-import { systemMap } from "./cockpit/readout";
+import { computeReadout } from "./cockpit/readout";
 import { WindowEffects, type WindowState } from "./cockpit/WindowEffects";
 import { BLACK_HOLE_POSITION, SUN_POSITION, planetPosition, sunCloseness, towardSun } from "./layout";
 import { setFlightMode } from "./mode";
@@ -129,10 +129,13 @@ function LoadReporter() {
 /** The picture's exposure in space: planets in full sun, and the sun itself, without washing out. */
 const SPACE_EXPOSURE = 0.85;
 
-/** Wider vertical view on tall screens, so the cockpit and the view both fit. */
-function fovFor(aspect: number) {
+/** The view's height, in degrees: 70, and more on narrower screens, so the whole console (desktop) or the canopy (phones) still fits across. */
+function fovFor(aspect: number, dashboard: boolean) {
+  if (dashboard) return Math.min(92, Math.max(70, (Math.atan(CONSOLE_REACH / aspect) * 360) / Math.PI));
   return aspect >= 1 ? 70 : Math.min(86, 70 + (1 - aspect) * 30);
 }
+/** How far the console reaches to each side, as a share of its distance. */
+const CONSOLE_REACH = 1.12;
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -183,10 +186,8 @@ function Flight({ model, detail }: { model: string; detail: number }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const scene = useThree((s) => s.scene);
   const gl = useThree((s) => s.gl);
-  // Desktop frames each subject beside the window text; phones center it, with the text below the view.
   const dashboard = usesDashboard(useSyncExternalStore(subscribeLayout, getLayout, () => "desktop" as const));
-  const track = useMemo(() => buildTrack(stops, !dashboard), [stops, dashboard]);
-  const map = useMemo(() => systemMap(stops), [stops]);
+  const track = useMemo(() => buildTrack(stops), [stops]);
   const spans = useMemo(() => worldSpans(stops), [stops]);
   // The nebula glows in each planet's color near it, warm near the sun and the black hole.
   const nebulaTints = useMemo<NebulaTint[]>(
@@ -294,7 +295,9 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       camera.rotateY(-ship.lookX * 0.06 + Math.sin(t * 0.13) * 0.004 + (Math.random() - 0.5) * shake);
       camera.rotateX(-ship.lookY * 0.035 + Math.sin(t * 0.17) * 0.003 + (Math.random() - 0.5) * shake);
     }
-    // An open page on desktop leans the pilot toward the dashboard's main screen.
+    // The pilot looks a little below the line of flight, toward the dash.
+    camera.rotateX(-definition.seat[dashboard ? "desktop" : "phone"].gaze);
+    // An open page on desktop leans the pilot toward the main display.
     const leanTo = dashboard && getShared().page !== "flight" ? 1 : 0;
     ship.cockpit.lean = moving ? damp(ship.cockpit.lean, leanTo, 5, dt) : leanTo;
     if (ship.cockpit.lean > 0.001) {
@@ -306,7 +309,7 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     }
     const stretch = moving ? Math.max(pose.fall * 0.3, flight.wake) : 0;
     ship.cockpit.stretch = stretch;
-    camera.fov = fovFor(size.width / size.height) + stretch * 30;
+    camera.fov = fovFor(size.width / size.height, dashboard) + stretch * 30;
     camera.updateProjectionMatrix();
 
     // Near the sun the glass tints and warm light fills the cockpit.
@@ -333,12 +336,7 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     }
   });
 
-  const readout = () => ({ stops, map, surface: pose.scene !== "space", position: camera.position, direction: pose.direction, speed: ship.speed });
-  const shipOnMap = () => {
-    const here = stops[Math.min(Math.round(flight.f), stops.length - 1)];
-    const p = pose.scene !== "space" && here.category ? planetPosition(here.category) : camera.position;
-    return map.place(p.x, p.z);
-  };
+  const readout = () => computeReadout(stops, { surface: pose.scene !== "space", position: camera.position, speed: ship.speed });
 
   const spaceFiles = worldAssets("space");
   return (
@@ -382,7 +380,7 @@ function Flight({ model, detail }: { model: string; detail: number }) {
         <>
           <Cockpit url={model} readout={readout} motion={ship.cockpit} />
           <WindowEffects state={ship.window} />
-          {dashboard && <Hologram map={map} ship={shipOnMap} />}
+          {dashboard && <Hologram />}
           <pointLight position={[0, -0.6, 1.2]} color={palette.mint} intensity={1} distance={3} />
         </>,
         camera,

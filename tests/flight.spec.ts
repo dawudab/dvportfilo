@@ -39,7 +39,7 @@ async function menuControl(page: Page, isMobile: boolean, name: RegExp | string)
 
 /** The opacity the flight gives a stop's text. */
 function textOpacity(page: Page, key: string) {
-  return page.locator(`#${key} [data-glass]`).evaluate((el) => Number(getComputedStyle(el).opacity));
+  return page.locator(`#${key} [data-card]`).evaluate((el) => Number(getComputedStyle(el).opacity));
 }
 
 /** Scrolls to a stop's dwell and waits for the flight to settle there. */
@@ -54,7 +54,7 @@ async function scrollToStop(page: Page, key: string) {
 test.describe("Text version: without JavaScript every page is complete", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("a project's details follow its window text", async ({ page }) => {
+  test("a project's details follow its card", async ({ page }) => {
     await page.goto(MPK_PATH);
     await expect(page.getByText(MPK.problem!)).toBeVisible();
     for (const c of MPK.capabilities!) await expect(page.getByText(c, { exact: true })).toBeVisible();
@@ -95,7 +95,7 @@ test.describe("Text version: without JavaScript every page is complete", () => {
   test("the bio and contact are on /about/", async ({ page }) => {
     await page.goto("/about/");
     await expect(page.locator("h1")).toHaveText("Derrick Parker Jr.");
-    await expect(page.getByText("Work with DV Labs")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Work with DV Labs" })).toBeVisible();
     await expect(page.locator(`#derrick a[href="mailto:${contact.email}"]`)).toBeVisible();
     await expect(page.locator(`#derrick a[href="${contact.phoneHref}"]`)).toBeVisible();
   });
@@ -259,7 +259,7 @@ test.describe("The flight", () => {
     await expect(screen).toBeHidden();
   });
 
-  test("arriving, the main screen shows the stop and the next one; Details puts the details there and leans in", async ({ page, isMobile }) => {
+  test("Details opens over the stop's card on the main display, and leans in", async ({ page, isMobile }) => {
     test.skip(isMobile, "Phones: see the Details sheet test");
     await launched(page);
     await page.goto(MPK_PATH);
@@ -296,6 +296,58 @@ test.describe("The flight", () => {
       expect(box.height).toBeGreaterThanOrEqual(12);
       if (i) expect(box.left).toBeGreaterThan(boxes[i - 1].right - 1);
     }
+  });
+
+  test("the course slider shows where the ship is, and flies it where it is set", async ({ page, isMobile }) => {
+    await launched(page);
+    await page.goto(MPK_PATH);
+    await flightReady(page);
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
+    const course = page.getByRole("slider", { name: "Course" });
+    await expect(course).toHaveAttribute("aria-valuetext", MPK.title);
+    // By key, one stop at a time.
+    await course.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => textOpacity(page, "client-systems"), ACROSS).toBeGreaterThan(0.9);
+    await expect(page).toHaveURL(/\/client-systems\/$/);
+    // By hand: held over a stop it names it, and the ship leaves once it is let go.
+    const box = (await course.boundingBox())!;
+    if (isMobile) expect(box.height).toBeGreaterThanOrEqual(44);
+    const last = STOPS.length - 1;
+    const x = (stop: number) => box.x + 11 + ((box.width - 22) * stop) / last;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x(1), y);
+    await page.mouse.down();
+    await page.mouse.move(x(last - 1), y, { steps: 5 });
+    await expect(course).toHaveAttribute("aria-valuetext", "About Derrick");
+    await expect(page).toHaveURL(/\/client-systems\/$/);
+    await page.mouse.up();
+    await expect.poll(() => textOpacity(page, "derrick"), ACROSS).toBeGreaterThan(0.9);
+  });
+
+  test("the throttle starts at Cruise, and the choice is remembered", async ({ page, isMobile }) => {
+    await page.goto("/about/");
+    await flightReady(page);
+    if (isMobile) await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Menu" }).click();
+    const throttle = page.getByRole("slider", { name: "Flight speed" });
+    await expect(throttle).toHaveAttribute("aria-valuetext", "Cruise");
+    await throttle.focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(throttle).toHaveAttribute("aria-valuetext", "Fast");
+    await page.reload();
+    await flightReady(page);
+    if (isMobile) await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Menu" }).click();
+    await expect(throttle).toHaveAttribute("aria-valuetext", "Fast");
+  });
+
+  test("choosing a stop on the star-map dial flies there", async ({ page, isMobile }) => {
+    await launched(page);
+    await page.goto("/about/");
+    await flightReady(page);
+    if (isMobile) await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Star map" }).click();
+    const stop = page.locator(`[data-dial] a[data-fly="${MPK.slug}"]`).filter({ visible: true });
+    await stop.click();
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
   });
 
   test("phones: a bar of four keys, each 44px or more, with labels 12px or more", async ({ page, isMobile }) => {
@@ -371,7 +423,7 @@ test.describe("The flight", () => {
         await page.goto(STOPS.find((s) => s.key === key)!.href);
         await flightReady(page);
         await expect.poll(() => textOpacity(page, key), ACROSS).toBeGreaterThan(0.9);
-        const box = await page.locator(`#${key} [data-glass]`).evaluate((el) => {
+        const box = await page.locator(`#${key} [data-card]`).evaluate((el) => {
           const r = el.getBoundingClientRect();
           return { ...r.toJSON(), scroll: el.scrollHeight - el.clientHeight };
         });
@@ -382,7 +434,7 @@ test.describe("The flight", () => {
         else expect(box.left, key).toBeGreaterThanOrEqual(view.right - 1);
         expect(box.bottom, key).toBeLessThanOrEqual(bar.top + 1);
         expect(box.scroll, `${key} needs no scrolling`).toBeLessThanOrEqual(1);
-        const body = await page.locator(`#${key} [data-glass] p`).last().evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
+        const body = await page.locator(`#${key} [data-card] p`).last().evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
         expect(body).toBeGreaterThanOrEqual(16);
       }
     });
@@ -397,8 +449,19 @@ test.describe("The flight", () => {
       await page.goto(stop.href);
       await flightReady(page);
       await expect.poll(() => textOpacity(page, stop.key), ACROSS).toBeGreaterThan(0.9);
-      const box = await page.locator(`#${stop.key} [data-glass]`).evaluate((el) => el.getBoundingClientRect().toJSON());
-      const keys = await page.getByRole("navigation", { name: "Cockpit" }).evaluate((n) => n.getBoundingClientRect().toJSON());
+      // The keys have no size until the cockpit has placed them.
+      const key = page.locator("[data-surface=key-home]");
+      await expect.poll(() => key.evaluate((n) => n.getBoundingClientRect().height), ACROSS).toBeGreaterThan(0);
+      const keys = await key.evaluate((n) => n.getBoundingClientRect().toJSON());
+      const box = await page.locator(`#${stop.key} [data-card]`).evaluate((el) => el.getBoundingClientRect().toJSON());
+      // The card holds all of its text and buttons.
+      expect(await page.locator(`#${stop.key} [data-card]`).evaluate((el) => {
+        const c = el.getBoundingClientRect();
+        return [...el.querySelectorAll("h1, h2, p, a, button")].filter((e) => e.getClientRects().length).every((e) => {
+          const r = e.getBoundingClientRect();
+          return r.top >= c.top - 2 && r.bottom <= c.bottom + 2 && r.left >= c.left - 12 && r.right <= c.right + 12;
+        });
+      }), `${stop.key} fits its card`).toBe(true);
       expect(box.left, stop.key).toBeGreaterThanOrEqual(0);
       expect(box.top, stop.key).toBeGreaterThanOrEqual(0);
       expect(box.right, stop.key).toBeLessThanOrEqual(1280);

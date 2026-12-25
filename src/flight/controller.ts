@@ -2,18 +2,19 @@ import { documentTitle, journey, stopForLocation, type Stop } from "@/content/jo
 import { holdInClouds, worldSpans } from "./holds";
 import { site } from "@/content/site";
 import { getMotion, subscribeMotion } from "./motion";
-import { dropPage, flight, getShared } from "./state";
-import { DWELL, FALL, LAUNCH, STILL_FADE, WAKE, flyDuration } from "./timing";
+import { dropPage, flight, flightMoved, getShared } from "./state";
+import { getSpeed } from "./throttle";
+import { DWELL, FALL, LAUNCH, SPEEDS, STILL_FADE, WAKE, flyDuration } from "./timing";
 
 /**
  * Drives the journey from the page's own scroll. Native scrolling sets the
- * target flight position; the ship eases toward it. Text on the glass, the
+ * target flight position; the ship eases toward it. The stops' cards, the
  * URL, the launch, flying to a chosen stop and the black hole all read or set
  * that one position. Nothing here blocks the wheel or traps the visitor.
  */
 
 const LAUNCHED_KEY = "dv-launched";
-/** How quickly the ship closes on the scroll position: higher is snappier. */
+/** How quickly the ship closes on the scroll position, at Cruise: higher is snappier. */
 const FOLLOW = 5.5;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -33,7 +34,7 @@ export function startFlight(): () => void {
   const spans = worldSpans(stops);
   const root = document.documentElement;
   const sections = stops.map((_, i) => document.querySelector<HTMLElement>(`[data-stop="${i}"]`)!);
-  const glasses = sections.map((s) => s.querySelector<HTMLElement>("[data-glass]")!);
+  const cards = sections.map((s) => s.querySelector<HTMLElement>("[data-card]")!);
   const details = sections.map((s) => s.querySelector<HTMLElement>("[data-details]"));
   const fade = document.getElementById("flight-fade")!;
   const cue = document.getElementById("scroll-cue");
@@ -114,6 +115,17 @@ export function startFlight(): () => void {
     window.scrollTo({ top: y, behavior: "instant" });
   }
 
+  /** Flies the scroll to `to`, where it holds the ship at stop `course`. */
+  function fly(to: number, seconds: number, course: number | null) {
+    tween = { from: window.scrollY, to, start: performance.now(), duration: (seconds / SPEEDS[getSpeed()].pace) * 1000 };
+    flight.course = course;
+  }
+
+  function endFlight() {
+    tween = null;
+    flight.course = null;
+  }
+
   function flyTo(stop: Stop, push: boolean) {
     const i = stops.indexOf(stop);
     setUrl(stop, push);
@@ -121,11 +133,11 @@ export function startFlight(): () => void {
     endLaunch();
     const to = scrollFor(i);
     if (!flight.motion) {
-      tween = null;
+      endFlight();
       scrollTo(to);
       return;
     }
-    tween = { from: window.scrollY, to, start: performance.now(), duration: flyDuration(Math.abs(flight.f - i)) * 1000 };
+    fly(to, flyDuration(Math.abs(flight.f - i)), i);
   }
 
   function startLaunch() {
@@ -136,7 +148,7 @@ export function startFlight(): () => void {
     }
     launchStart = performance.now();
     flight.launch = 0;
-    tween = null;
+    endFlight();
   }
 
   function endLaunch() {
@@ -148,7 +160,7 @@ export function startFlight(): () => void {
 
   function skipLaunch() {
     endLaunch();
-    tween = null;
+    endFlight();
     scrollTo(scrollFor(0, LAUNCH.endsAt));
     showCue(true);
   }
@@ -172,7 +184,7 @@ export function startFlight(): () => void {
       return;
     }
     // Taking the controls cancels a flight to a chosen stop.
-    if (tween && (!(e instanceof KeyboardEvent) || SCROLL_KEYS.has(e.key))) tween = null;
+    if (tween && (!(e instanceof KeyboardEvent) || SCROLL_KEYS.has(e.key))) endFlight();
     showCue(false);
   }
 
@@ -189,7 +201,7 @@ export function startFlight(): () => void {
     if (key === "fall") {
       endLaunch();
       const end = document.documentElement.scrollHeight - window.innerHeight;
-      if (flight.motion) tween = { from: window.scrollY, to: end, start: performance.now(), duration: 2600 };
+      if (flight.motion) fly(end, 2.6, null);
       else scrollTo(end);
       return;
     }
@@ -237,7 +249,7 @@ export function startFlight(): () => void {
     } else if (tween) {
       const t = clamp01((now - tween.start) / tween.duration);
       scrollTo(tween.from + (tween.to - tween.from) * easeInOut(t));
-      if (t >= 1) tween = null;
+      if (t >= 1) endFlight();
     }
 
     const y = window.scrollY;
@@ -272,7 +284,7 @@ export function startFlight(): () => void {
     // The ship eases toward the scroll position. Motion off: finished stills, faded between.
     const before = flight.f;
     if (flight.motion) {
-      flight.f += (target.f - flight.f) * (1 - Math.exp(-FOLLOW * dt));
+      flight.f += (target.f - flight.f) * (1 - Math.exp(-FOLLOW * SPEEDS[getSpeed()].pace * dt));
       if (Math.abs(target.f - flight.f) < 1e-4) flight.f = target.f;
     } else {
       const nearest = Math.min(Math.round(target.f), last);
@@ -288,11 +300,12 @@ export function startFlight(): () => void {
     }
     flight.f = holdInClouds(flight.f, spans);
     flight.velocity = dt > 0 ? (flight.f - before) / dt : 0;
+    if (flight.f !== before) flightMoved();
 
-    // Text on the glass: each stop's text shows while the ship is at that stop.
+    // The stops' cards: each shows while the ship is at that stop.
     for (let i = 0; i <= last; i++) {
       let p: number;
-      // Motion off: the still shows its text only once the ship is there, not while it waits in the clouds.
+      // Motion off: the still shows its card only once the ship is there, not while it waits in the clouds.
       if (!flight.motion) p = shown === i && flight.f === shown ? 1 : 0;
       else if (i === 0) p = (launchStart >= 0 ? 1 - smooth(0, 0.8, flight.launch) : 1) * (1 - smooth(0.03, 0.1, flight.f));
       else p = 1 - smooth(0.06, 0.2, Math.abs(flight.f - i));
@@ -300,18 +313,20 @@ export function startFlight(): () => void {
       p = Math.round(p * 100) / 100;
       if (p !== presence[i]) {
         presence[i] = p;
-        glasses[i].style.opacity = String(p);
-        glasses[i].style.visibility = p > 0 ? "visible" : "hidden";
-        // Arriving, the hologram flickers on (CSS).
-        glasses[i].toggleAttribute("data-arrived", p === 1);
+        cards[i].style.opacity = String(p);
+        cards[i].style.visibility = p > 0 ? "visible" : "hidden";
+        // Arriving, the card flickers on (CSS).
+        cards[i].toggleAttribute("data-arrived", p === 1);
       }
       if (i === focusOnArrival && p === 1) {
         focusOnArrival = -1;
-        const heading = glasses[i].querySelector<HTMLElement>("h1, h2");
+        const heading = cards[i].querySelector<HTMLElement>("h1, h2");
         heading?.setAttribute("tabindex", "-1");
         heading?.focus({ preventScroll: true });
       }
     }
+    // Pictures load as the ship nears their stop.
+    sections.forEach((s, i) => !s.dataset.near && Math.abs(target.f - i) < 1.2 && (s.dataset.near = ""));
     // A stop's details show while they are open at that stop.
     const showing = getShared().page === "details" ? presence.indexOf(1) : -1;
     if (showing !== detailsShown) {
@@ -337,6 +352,7 @@ export function startFlight(): () => void {
   flight.f = openingIndex;
   shown = openingIndex;
   setUrl(opening, false);
+  flightMoved();
   root.toggleAttribute("data-flight-ready", true);
 
   // When the page's height changes (a rotated phone, a resized window), keep the
@@ -369,8 +385,8 @@ export function startFlight(): () => void {
     window.removeEventListener("popstate", onPopState);
     window.removeEventListener("dv:fly", onFlyRequest);
     root.removeAttribute("data-flight-ready");
-    glasses.forEach((g) => g.style.removeProperty("opacity"));
-    glasses.forEach((g) => g.style.removeProperty("visibility"));
+    cards.forEach((g) => g.style.removeProperty("opacity"));
+    cards.forEach((g) => g.style.removeProperty("visibility"));
     details[detailsShown]?.removeAttribute("data-shown");
     fade.style.opacity = "0";
   };

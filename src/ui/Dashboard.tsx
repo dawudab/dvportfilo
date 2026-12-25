@@ -9,18 +9,24 @@ import { closePage, dropPage, flight, getShared, openPage, subscribeShared, type
 import { type Control, controls } from "./controls";
 import { FlyLink } from "./FlyLink";
 import { getLayout, subscribeLayout, usesDashboard } from "./layout";
+import { Course } from "./Course";
 import { Pager } from "./Pager";
+import { StarDial } from "./StarDial";
 import { ContactLines } from "./StopText";
-import glass from "./glass.module.css";
+import { Throttle } from "./Throttle";
+import text from "./type.module.css";
 import styles from "./Dashboard.module.css";
 
 const pageId = (page: ScreenPage) => `screen-${page}`;
 
 /**
  * The flight's controls and the pages they open. On desktop each control is a
- * key on the console and the pages show on its main screen, both placed by
- * cockpit/surfaces.ts. On phones the controls sit on a bar under the ship
- * screen (the rest in its Menu page) and a page rises over the ship screen.
+ * key on the console, beside the course slider, the throttle and the star-map
+ * dial, and the pages show on its main display, all placed by
+ * cockpit/surfaces.ts. On phones the course slider runs along the top of the
+ * ship screen and the controls sit on a bar under it (the rest, with the
+ * throttle, in its Menu page; the dial is in the star map), and a page rises
+ * over the ship screen.
  * In the text version the controls are the page's plain navigation, with
  * contact details, star map and credits in full.
  */
@@ -90,19 +96,22 @@ export function Dashboard() {
             </li>
           ))}
         </ul>
+        <Course />
+        <Throttle onConsole />
+        <StarDial onConsole />
       </nav>
       <div className={styles.shipScreen} aria-hidden="true" data-flight-only />
-      <div className={styles.screen} data-surface="screen" data-open={(page !== "flight" && page !== "details") || undefined}>
+      <div className={styles.screen} data-page data-surface="screen" data-open={(page !== "flight" && page !== "details") || undefined}>
         <section id={pageId("contact")} className={styles.page} tabIndex={-1} aria-label="Contact" hidden={page !== "contact"}>
           <Pager>
-            <p className={glass.eyebrow}>Contact DV Labs</p>
+            <p className={text.label}>Contact DV Labs</p>
             <ContactLines />
           </Pager>
         </section>
         <StarMap open={page === "starMap"} />
         <section id={pageId("credits")} className={styles.page} tabIndex={-1} aria-label="Credits" hidden={page !== "credits"}>
           <Pager>
-            <p className={glass.eyebrow}>Credits</p>
+            <p className={text.label}>Credits</p>
             {credits.map((c) => (
               <p key={c.work} className={styles.line}>
                 {c.part}: <a href={c.workUrl} target="_blank" rel="noopener">“{c.work}”</a> by{" "}
@@ -113,7 +122,7 @@ export function Dashboard() {
           </Pager>
         </section>
         <nav id={pageId("menu")} className={styles.page} tabIndex={-1} aria-label="Menu" hidden={page !== "menu"} data-flight-only>
-          <p className={glass.eyebrow}>Menu</p>
+          <p className={text.label}>Menu</p>
           <ul className={styles.menu}>
             {controls
               .filter((c) => c.phone === "menu")
@@ -122,6 +131,9 @@ export function Dashboard() {
                   <ControlButton control={control} page={page} />
                 </li>
               ))}
+            <li>
+              <Throttle />
+            </li>
           </ul>
         </nav>
       </div>
@@ -174,7 +186,8 @@ function StarMap({ open }: { open: boolean }) {
   return (
     <nav id={pageId("starMap")} className={styles.page} tabIndex={-1} aria-label="Star map" hidden={!open}>
       <Pager>
-        <p className={glass.eyebrow}>Star map</p>
+        <p className={text.label}>Star map</p>
+        <StarDial />
         <ul className={styles.destinations}>
           {stops.map((stop) => (
             <li key={stop.key} className={stop.scene === "project" ? styles.landmark : undefined} data-flight-only={stop.key === BLACK_HOLE_KEY || undefined}>

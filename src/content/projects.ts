@@ -20,30 +20,35 @@ export const categories: Category[] = [
     name: "Client Systems",
     purpose: "Software DV Labs has built for real businesses.",
     order: 1,
+    color: "#8fc4ff",
   },
   {
     id: "tools-products",
     name: "Tools & Products",
     purpose: "DV software and reusable workflows you can try.",
     order: 2,
+    color: "#ffb07c",
   },
   {
     id: "creative-games",
     name: "Creative & Games",
     purpose: "Interactive demos and games.",
     order: 3,
+    color: "#a5e08f",
   },
   {
     id: "concept-lab",
     name: "Concept Lab",
     purpose: "Ideas and white-label explorations, open for discussion.",
     order: 4,
+    color: "#8fdcea",
   },
   {
     id: "partnerships",
     name: "Partnerships",
     purpose: "Where Derrick works with other teams.",
     order: 5,
+    color: "#bfc3ff",
   },
 ];
 

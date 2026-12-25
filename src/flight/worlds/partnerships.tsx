@@ -7,7 +7,7 @@ import type { Project } from "@/content/types";
 import { fractal, smoothNoise, smoothstep } from "../noise";
 import type { WorldAssets } from "./assets";
 import { Ground, type GroundLook, heightOf, inWorld, OnPlan, PLAN, type Relief } from "./ground";
-import { hoverView, SignalBeam, useLandmark } from "./Landmark";
+import { SignalBeam, useLandmark } from "./Landmark";
 import { pieceHeight, pieces } from "./models";
 import { Motes, place, type Prop, Props, shapes, surfaces, type Vec3 } from "./props";
 import { type Sky, SkyDome, WorldAir } from "./sky";
@@ -174,7 +174,7 @@ export const partnerships: World = {
   Surface: PartnershipsSurface,
   exposure: 0.85,
   sun: SKY.sun,
-  hoverViews: [hoverView([0, 27, 0], inWorld(TOWER.x, 14, TOWER.z).toArray())],
+  hoverViews: [{ position: [0, 27, 0], lookAt: inWorld(TOWER.x, 14, TOWER.z).toArray() }],
   entryPath: [
     [60, 1000, -2100],
     [30, 460, -1100],

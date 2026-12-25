@@ -28,8 +28,7 @@ Required attribution:
 - Kept out of git in `assets-src/dashboard-sparshgupta/`.
 - Changes:
   - The seat, stool, joysticks, side wall and extra panels are removed.
-  - Its three screens show the site's own live instruments and pages instead of their textures.
-  - Backlit keys are added along the console's front lip, one for each control.
+  - Its three screens and the controls in the middle are removed. The console that stands there (display, keys, course slider, throttle and star-map dial) is the site's own, drawn in code.
   - The "Jabba Orbital" logo is painted out of its panel texture.
   - Parts are recolored darker, simplified, and compressed like the canopy.
 

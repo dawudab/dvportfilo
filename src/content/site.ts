@@ -78,7 +78,7 @@ export const credits = [
     authorUrl: "https://sketchfab.com/SPARSHGUPTA",
     license: "CC BY 4.0",
     licenseUrl: "http://creativecommons.org/licenses/by/4.0/",
-    changes: "Seat, joysticks and side wall removed; screens replaced with live instruments; keys added; recolored, simplified and compressed.",
+    changes: "Seat, joysticks, side wall, screens and center controls removed; recolored, simplified and compressed.",
   },
   {
     part: "Client Systems towers",

@@ -1,69 +1,51 @@
 import { type Object3D, type PerspectiveCamera, Vector3 } from "three";
 import definition from "./definition.json";
+import { plateMatrix, surfaces } from "./layout";
 
 type Point = [number, number];
-type Corners = number[][];
-type Surface = { corners: Corners; box?: number[] };
-
-/** Every surface by name: the glass and the main screen from definition.json, and each key's face. */
-const SURFACES: Record<string, Surface> = (() => {
-  const { window, title, screen } = definition.surfaces;
-  const { y, z, depth, at } = definition.keys;
-  const face = z - depth;
-  const onLip = ([x, width]: number[]) => [[x + width / 2, y[1], face], [x - width / 2, y[1], face], [x - width / 2, y[0], face], [x + width / 2, y[0], face]];
-  const keys = Object.entries(at).map(([name, place]) => [`key-${name}`, { corners: onLip(place) }] as const);
-  return { window, title, screen, ...Object.fromEntries(keys) };
-})();
 
 /**
- * Places page text on the cockpit's surfaces, on desktop. Each frame, every
- * surface's four corners are projected to the screen, and each element marked
- * `data-surface="<name>"` gets a CSS matrix3d that maps it onto them. The
- * element's size is the surface's own `box` when it has one; otherwise it
- * follows the surface's size on screen, so text keeps its CSS size.
+ * Places the page's text and controls on the console, on desktop. Each
+ * surface's four corners are projected to the screen every frame, and each
+ * element marked `data-surface="<name>"` gets a CSS matrix3d that maps it onto
+ * them. An element is laid out at its surface's true proportions, a fixed
+ * number of CSS pixels to the meter, so nothing reflows as the view changes.
  */
 export function createSurfaces() {
-  const last: Record<string, string> = {};
-  const size: Record<string, [number, number]> = {};
-  const corner = new Vector3();
-  let sizedFor = "";
-  let elements: Record<string, HTMLElement[]> = {};
-
-  return (model: Object3D, camera: PerspectiveCamera, width: number, height: number) => {
-    model.updateWorldMatrix(true, false);
-    camera.updateMatrixWorld();
-    const view = `${width}x${height}x${Math.round(camera.fov)}`;
-    const resized = sizedFor !== view;
-    if (resized) {
-      sizedFor = view;
-      elements = {};
-      for (const el of document.querySelectorAll<HTMLElement>("[data-surface]")) (elements[el.dataset.surface!] ??= []).push(el);
+  const { density } = definition.console;
+  const placed = surfaces.flatMap(({ name, plate, area: { x, y, width, height } }) => {
+    const elements = [...document.querySelectorAll<HTMLElement>(`[data-surface="${name}"]`)];
+    if (!elements.length) return [];
+    const box = [Math.round(width * density), Math.round(height * density)] as const;
+    for (const el of elements) {
+      el.style.width = `${box[0]}px`;
+      el.style.height = `${box[1]}px`;
     }
-    for (const [name, surface] of Object.entries(SURFACES)) {
-      const targets = elements[name];
-      if (!targets) continue;
+    const matrix = plateMatrix(plate);
+    const [w, h] = [width / 2, height / 2];
+    const corners = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([dx, dy]) => new Vector3(x + dx, y + dy, 0).applyMatrix4(matrix));
+    return [{ elements, box, corners, last: "" }];
+  });
+  const corner = new Vector3();
+
+  /** `console` is the object the console hangs in: the pilot's space. */
+  return (console: Object3D, camera: PerspectiveCamera, width: number, height: number) => {
+    console.updateWorldMatrix(true, false);
+    camera.updateMatrixWorld();
+    for (const surface of placed) {
       const quad = surface.corners.map((c): Point => {
-        corner.fromArray(c).applyMatrix4(model.matrixWorld).project(camera);
+        corner.copy(c).applyMatrix4(console.matrixWorld).project(camera);
         return [((corner.x + 1) / 2) * width, ((1 - corner.y) / 2) * height];
       });
-      // Sized again only when the view changes, so text doesn't reflow as the cockpit moves.
-      if (resized) {
-        const [w, h] = surface.box ?? [(distance(quad[0], quad[1]) + distance(quad[3], quad[2])) / 2, (distance(quad[0], quad[3]) + distance(quad[1], quad[2])) / 2];
-        size[name] = [Math.round(w), Math.round(h)];
-        for (const el of targets) {
-          el.style.width = `${size[name][0]}px`;
-          el.style.height = `${size[name][1]}px`;
-        }
-      }
-      const matrix = quadMatrix(quad, ...size[name]);
-      if (last[name] === matrix) continue;
-      last[name] = matrix;
-      for (const el of targets) el.style.transform = matrix;
+      const matrix = quadMatrix(quad, ...surface.box);
+      if (surface.last === matrix) continue;
+      surface.last = matrix;
+      for (const el of surface.elements) el.style.transform = matrix;
     }
   };
 }
 
-/** Takes text off the cockpit's surfaces, for the phone layouts, which lay it out in the page. */
+/** Takes the page off the console, for the phone layouts, which lay it out themselves. */
 export function clearSurfaces() {
   for (const el of document.querySelectorAll<HTMLElement>("[data-surface]")) {
     el.style.removeProperty("width");
@@ -71,8 +53,6 @@ export function clearSurfaces() {
     el.style.removeProperty("transform");
   }
 }
-
-const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** The CSS matrix3d that maps a w×h box, from its top-left corner, onto four points. */
 function quadMatrix([p0, p1, p2, p3]: Point[], w: number, h: number) {

@@ -22,6 +22,8 @@ export interface Stop {
   project?: string;
   /** A short line for the dashboard: the proof label and stage, or the planet's number. */
   detail?: string;
+  /** Its color on the ship's displays: its planet's, or its own in space. */
+  color: string;
 }
 
 export const HOME_KEY = "launch";
@@ -31,17 +33,17 @@ export const BLACK_HOLE_KEY = "black-hole";
 export const detailsId = (stop: string) => `details-${stop}`;
 
 export function journey(): Stop[] {
-  const stops: Stop[] = [{ key: HOME_KEY, label: "Home", href: "/", scene: "home" }];
+  const stops: Stop[] = [{ key: HOME_KEY, label: "Home", href: "/", scene: "home", color: "#9ce8dd" }];
   for (const c of activeCategories()) {
-    stops.push({ key: c.id, label: c.name, href: categoryPath(c.id), scene: "planet", category: c.id, detail: `Planet ${c.order}` });
+    stops.push({ key: c.id, label: c.name, href: categoryPath(c.id), scene: "planet", category: c.id, detail: `Planet ${c.order}`, color: c.color });
     for (const p of projectsIn(c.id)) {
       const detail = `${p.proofType} · ${p.stage}`;
-      stops.push({ key: p.slug, label: p.title, href: projectPath(p), scene: "project", category: c.id, project: p.slug, detail });
+      stops.push({ key: p.slug, label: p.title, href: projectPath(p), scene: "project", category: c.id, project: p.slug, detail, color: c.color });
     }
   }
-  stops.push({ key: SUN_KEY, label: "About Derrick", href: "/about/", scene: "sun" });
+  stops.push({ key: SUN_KEY, label: "About Derrick", href: "/about/", scene: "sun", color: "#ffd07a" });
   // The black hole has no page of its own: it is the far end of the sun's.
-  stops.push({ key: BLACK_HOLE_KEY, label: "Black hole", href: `/about/#${BLACK_HOLE_KEY}`, scene: "blackhole" });
+  stops.push({ key: BLACK_HOLE_KEY, label: "Black hole", href: `/about/#${BLACK_HOLE_KEY}`, scene: "blackhole", color: "#ffb48a" });
   return stops;
 }
 

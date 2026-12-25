@@ -6,8 +6,8 @@ import type { WorldAssets } from "./assets";
 
 type Vec3 = [number, number, number];
 
-/** Where the ship hovers to look at a landmark, in the world's own space: `lookAt` frames it beside the desktop window text, `lookAtCentered` in the middle of the phone view. */
-export type HoverView = { position: Vec3; lookAt: Vec3; lookAtCentered: Vec3 };
+/** Where the ship hovers to look at a landmark, in the world's own space. */
+export type HoverView = { position: Vec3; lookAt: Vec3 };
 
 /** One planet's world: how it looks from space, and its surface. */
 export type World = {

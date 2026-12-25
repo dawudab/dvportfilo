@@ -37,6 +37,16 @@ export const LAUNCH = {
   skipGrace: 0.8,
 };
 
+/**
+ * The throttle's settings, slowest first. `pace` scales how fast the ship
+ * flies to a chosen stop and how closely it follows the scroll.
+ */
+export const SPEEDS = [
+  { label: "Slow", pace: 0.55 },
+  { label: "Cruise", pace: 1 },
+  { label: "Fast", pace: 1.8 },
+] as const;
+
 /** Flying to a chosen destination: seconds, from the number of stops crossed. */
 export function flyDuration(stopsCrossed: number) {
   return Math.min(4.5, Math.max(1.2, 0.9 + stopsCrossed * 0.7));

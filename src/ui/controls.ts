@@ -1,8 +1,5 @@
 import { HOME_KEY, SUN_KEY } from "@/content/journey";
-import type keys from "@/flight/cockpit/definition.json";
 import type { ScreenPage } from "@/flight/state";
-
-type KeyName = keyof (typeof keys)["keys"]["at"];
 
 /**
  * The flight's controls, in order: left to right on the desktop console, and
@@ -10,14 +7,13 @@ type KeyName = keyof (typeof keys)["keys"]["at"];
  * - fly: a link to a stop, which the ship flies to;
  * - page: opens a page, and closes it again;
  * - switch: a setting, on or off.
- * On desktop each is a key on the console (its `key` names its position in
- * cockpit/definition.json). On phones each sits on the bar under the ship
+ * On desktop each is a key on the console (placed by cockpit/layout.ts). On phones each sits on the bar under the ship
  * screen or in its Menu page (`phone`); Menu itself is a phone-only control.
  */
 export type Control = { label: string; phone: "bar" | "menu" } & (
-  | { id: KeyName; kind: "fly"; stop: string; href: string }
-  | { id: KeyName; kind: "page"; page: Exclude<ScreenPage, "flight" | "details" | "menu"> }
-  | { id: KeyName; kind: "switch"; setting: "motion" | "sound" }
+  | { id: string; kind: "fly"; stop: string; href: string }
+  | { id: string; kind: "page"; page: Exclude<ScreenPage, "flight" | "details" | "menu"> }
+  | { id: string; kind: "switch"; setting: "motion" | "sound" }
   | { id: "menu"; kind: "menu" }
 );
 

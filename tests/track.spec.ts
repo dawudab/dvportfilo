@@ -11,25 +11,23 @@ const PLANETS = Object.keys(worlds) as CategoryId[];
 test.describe("Flight track", () => {
   test.skip(({ isMobile }) => isMobile, "The track has no screen; checked once.");
 
-  for (const centered of [false, true]) {
-    test(`no path in space comes inside a planet (${centered ? "phone" : "desktop"} framing)`, () => {
-      const track = buildTrack(STOPS, centered);
-      const pose = createPose();
-      for (let f = 0; f <= track.last; f += 0.002) {
-        track.pose(f, pose);
-        if (pose.scene !== "space") continue;
-        // Diving into a planet's clouds, or climbing out, is meant to reach it.
-        const near = [STOPS[Math.floor(f)], STOPS[Math.ceil(f)]].map((s) => s?.category);
-        for (const planet of PLANETS.filter((p) => !near.includes(p))) {
-          const clearance = pose.position.distanceTo(planetPosition(planet)) - worlds[planet].planet.radius;
-          expect(clearance, `at ${f.toFixed(3)} near ${planet}`).toBeGreaterThan(300);
-        }
+  test("no path in space comes inside a planet", () => {
+    const track = buildTrack(STOPS);
+    const pose = createPose();
+    for (let f = 0; f <= track.last; f += 0.002) {
+      track.pose(f, pose);
+      if (pose.scene !== "space") continue;
+      // Diving into a planet's clouds, or climbing out, is meant to reach it.
+      const near = [STOPS[Math.floor(f)], STOPS[Math.ceil(f)]].map((s) => s?.category);
+      for (const planet of PLANETS.filter((p) => !near.includes(p))) {
+        const clearance = pose.position.distanceTo(planetPosition(planet)) - worlds[planet].planet.radius;
+        expect(clearance, `at ${f.toFixed(3)} near ${planet}`).toBeGreaterThan(300);
       }
-    });
-  }
+    }
+  });
 
   test("each planet stop sees about two thirds of its planet lit", () => {
-    const track = buildTrack(STOPS, false);
+    const track = buildTrack(STOPS);
     for (const planet of PLANETS) {
       const at = track.stopPoses[STOPS.findIndex((s) => s.key === planet)].position;
       const toShip = at.clone().sub(planetPosition(planet)).normalize();

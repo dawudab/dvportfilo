@@ -1,6 +1,6 @@
 /**
  * The one layout choice, by the space available:
- * - desktop: the cockpit, with text on the window and keys on the dashboard;
+ * - desktop: the cockpit, with text, keys and controls on its console;
  * - upright: the view above, the ship screen below (phones, upright tablets);
  * - sideways: the view on the left, the ship screen on the right (short, wide screens).
  * It is set on <html data-layout> before first paint, so the page's styles

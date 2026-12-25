@@ -7,7 +7,7 @@ import { fractal, smoothNoise, smoothstep } from "../noise";
 import { seeded } from "../random";
 import type { WorldAssets } from "./assets";
 import { Ground, type GroundLook, heightOf, inWorld, OnPlan, PLAN } from "./ground";
-import { hoverView, SignalBeam, useLandmark } from "./Landmark";
+import { SignalBeam, useLandmark } from "./Landmark";
 import { type Placement, pieceHeight, pieces, Scatter } from "./models";
 import { Motes, place, type Prop, Props, shapes, surfaces, type Vec3 } from "./props";
 import { type Sky, SkyDome, WorldAir } from "./sky";
@@ -226,8 +226,8 @@ export const toolsProducts: World = {
   exposure: 0.8,
   sun: SKY.sun,
   hoverViews: [
-    hoverView([0, 24, 0], inWorld(KNOT.x, 9, KNOT.z).toArray()),
-    hoverView(above(26, 900), inWorld(BOOKS.x, 9, BOOKS.z).toArray()),
+    { position: [0, 24, 0], lookAt: inWorld(KNOT.x, 9, KNOT.z).toArray() },
+    { position: above(26, 900), lookAt: inWorld(BOOKS.x, 9, BOOKS.z).toArray() },
   ],
   // Down through the dust into the canyon from behind, then along the floor.
   entryPath: [

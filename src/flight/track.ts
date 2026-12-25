@@ -59,13 +59,6 @@ function bezierTangent(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: nu
     .normalize();
 }
 
-/** Turns `direction` about the vertical, then tilts it up (positive) or down. */
-function turn(direction: Vector3, yaw: number, pitch = 0) {
-  const d = direction.clone().applyAxisAngle(UP, yaw);
-  const side = new Vector3().crossVectors(d, UP).normalize();
-  return d.applyAxisAngle(side, pitch).normalize();
-}
-
 /** Blend of three headings: from `a` to `b`, leaning toward the line of travel mid-way. */
 function heading(a: Vector3, b: Vector3, travel: Vector3, u: number, lean: number, out: Vector3) {
   out.copy(a).lerp(b, smooth(0, 1, u));
@@ -94,39 +87,37 @@ function dayView(planet: Vector3) {
   return sun.multiplyScalar(Math.cos(DAY_VIEW_ANGLE)).addScaledVector(left, Math.sin(DAY_VIEW_ANGLE));
 }
 
-function spacePose(stop: Stop, previous: Vector3, centered: boolean): StopPose {
+function spacePose(stop: Stop, previous: Vector3): StopPose {
   if (stop.scene === "home") {
-    // The whole system ahead: centered on phones, below the title on desktop.
-    return { scene: "space", position: new Vector3(), direction: centered ? SUN_POSITION.clone().normalize() : new Vector3(-0.1, -0.07, 1).normalize() };
+    return { scene: "space", position: new Vector3(), direction: SUN_POSITION.clone().normalize() };
   }
   if (stop.scene === "planet" && stop.category) {
     const planet = planetPosition(stop.category);
     const position = planet.clone().addScaledVector(dayView(planet), APPROACH_DISTANCE);
     const toPlanet = planet.clone().sub(position).normalize();
-    // Desktop: the planet sits right of center, leaving the left for text. Phones: centered.
-    return { scene: "space", position, direction: centered ? toPlanet : turn(toPlanet, 0.3, -0.04) };
+    return { scene: "space", position, direction: toPlanet };
   }
   if (stop.scene === "sun") {
     const from = previous.clone().sub(SUN_POSITION).normalize();
     const position = SUN_POSITION.clone().addScaledVector(from, 14000);
     const toSun = SUN_POSITION.clone().sub(position).normalize();
-    return { scene: "space", position, direction: centered ? toSun : turn(toSun, 0.32, -0.02) };
+    return { scene: "space", position, direction: toSun };
   }
   // The black hole.
   const from = previous.clone().sub(BLACK_HOLE_POSITION).normalize();
   const position = BLACK_HOLE_POSITION.clone().addScaledVector(from, 9000);
   const toHole = BLACK_HOLE_POSITION.clone().sub(position).normalize();
-  return { scene: "space", position, direction: centered ? toHole : turn(toHole, 0.22, 0) };
+  return { scene: "space", position, direction: toHole };
 }
 
-function surfacePose(stop: Stop, centered: boolean): StopPose | null {
+function surfacePose(stop: Stop): StopPose | null {
   if (!stop.category || !stop.project) return null;
   const world = worlds[stop.category];
   const project = getProject(stop.category, stop.project);
   const view = project ? world.hoverViews[projectsIn(stop.category).indexOf(project)] : undefined;
   if (!view) return null;
   const position = new Vector3(...view.position);
-  const direction = new Vector3(...(centered ? view.lookAtCentered : view.lookAt)).sub(position).normalize();
+  const direction = new Vector3(...view.lookAt).sub(position).normalize();
   return { scene: stop.category, position, direction };
 }
 
@@ -236,12 +227,11 @@ function fall(a: StopPose): Leg {
 
 export type Track = { pose: (f: number, out: Pose) => Pose; stopPoses: StopPose[]; last: number };
 
-/** `centered`: each subject in the middle of the view (phones), or beside the window text (desktop). */
-export function buildTrack(stops: Stop[], centered: boolean): Track {
+export function buildTrack(stops: Stop[]): Track {
   const poses: StopPose[] = [];
   let previous = new Vector3();
   for (const stop of stops) {
-    const pose = surfacePose(stop, centered) ?? spacePose(stop, previous, centered);
+    const pose = surfacePose(stop) ?? spacePose(stop, previous);
     poses.push(pose);
     if (pose.scene === "space") previous = pose.position;
     else if (stop.category) previous = planetPosition(stop.category);

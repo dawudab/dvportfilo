@@ -6,9 +6,10 @@
  *
  * - Drops the canopy model's own console, stick, pedals and screens.
  * - Drops the dashboard's seat, joysticks and side wall, which the pilot never
- *   sees, and paints out the third-party logo on its lower panel.
- * - Gives the dashboard's three screens one blank material and maps them onto
- *   the areas of the site's instrument texture (definition.json).
+ *   sees, and its screens, which the site's own console stands in front of
+ *   (src/flight/cockpit/Console.tsx). Paints out the third-party logo on its
+ *   lower panel.
+ * - Cuts away the part of the dashboard where the site's console stands.
  * - Darkens the dashboard to the canopy's gunmetal, and its lights to DV mint.
  * - Lowers the canopy's front bar so it sits behind the dashboard.
  * - Simplifies the heaviest dashboard parts, then compresses meshes (meshopt)
@@ -17,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { clearNodeTransform, dedup, flatten, mergeDocuments, meshopt, prune, simplifyPrimitive, textureCompress, unpartition, weldPrimitive } from "@gltf-transform/functions";
+import { clearNodeTransform, compactPrimitive, dedup, flatten, mergeDocuments, meshopt, prune, simplifyPrimitive, textureCompress, unpartition, weldPrimitive } from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 
@@ -32,7 +33,7 @@ const OUTPUTS = [
 /** Canopy parts replaced by the dashboard. */
 const CANOPY_DROP = /^(monitors|throttle|steering|pedal_|placards)/;
 /** Dashboard parts the pilot never sees. */
-const DASHBOARD_DROP = /^(StoolBase|StoolDisplay|ChairMain|LeatherPadding|MainControlPanel_CockpitMoreExtras|WallPanel|Plane\.003|ShipMain\.002)/;
+const DASHBOARD_DROP = /^(StoolBase|StoolDisplay|ChairMain|LeatherPadding|MainControlPanel_CockpitMoreExtras|WallPanel|Plane\.003|ShipMain\.002|CockpitScreens)/;
 /** Dashboard parts heavy enough to simplify, and how far. */
 const SIMPLIFY = { "Keyboard.001_Piano": 0.12, ControlPanelExtras_BLACK: 0.15, "ControlPanelExtras_Old White": 0.15, "ControlPanelExtras_Translucent": 0.2 };
 /** Dashboard colors, multiplied, to sit with the canopy's worn gunmetal. */
@@ -45,6 +46,8 @@ const CUT = [
   { part: "center_center", boxes: [[[-0.4, 1.5, -1.2], [0.4, 2.98, 1]]] },
   { part: "cockpit_cockpit", boxes: [[[-0.45, 1.5, -0.3], [0.45, 2.45, 1]]] },
 ];
+/** What stands on the dashboard's desk where the site's console goes, cut away: any triangle centered in this box. */
+const CONSOLE_SPACE = [[-0.36, 2.862, -2], [0.36, 3.12, -1.335]];
 /** The front bar: how far it drops (meters), and the region that moves. */
 const BAR = { drop: 0.2, z: [-1.05, -0.6], y: [2.6, 2.9] };
 
@@ -101,6 +104,12 @@ async function build(size) {
         simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio, error: 0.02, lockBorder: false });
       }
       for (const cut of CUT) if (name.startsWith(cut.part)) cutBoxes(prim, cut.boxes);
+      if (!canopy.has(name)) cutCentered(prim, CONSOLE_SPACE);
+      if (!prim.getIndices().getCount()) {
+        prim.dispose();
+        continue;
+      }
+      compactPrimitive(prim);
       // The canopy's front bar drops behind the dashboard; the frame bends smoothly to it.
       if (canopy.has(name)) {
         const position = prim.getAttribute("POSITION");
@@ -114,60 +123,21 @@ async function build(size) {
     }
   }
 
-  // The three screens: one blank material, mapped onto the instrument texture's areas.
-  const screenNode = parts(document).find((n) => n.getName().startsWith("CockpitScreens"));
-  if (!screenNode) throw new Error("Dashboard screens not found");
-  const screen = document.createMaterial(definition.screens.material).setBaseColorFactor([0, 0, 0, 1]).setRoughnessFactor(0.25).setMetallicFactor(0);
   const blank = document.createMaterial("screen-off").setBaseColorFactor([0.01, 0.015, 0.015, 1]).setRoughnessFactor(0.3).setMetallicFactor(0);
-  for (const prim of screenNode.getMesh().listPrimitives()) {
-    prim.setMaterial(screen);
-    const position = prim.getAttribute("POSITION");
-    const uv = prim.getAttribute("TEXCOORD_0");
-    // The mesh is quads, four vertices each: three screens and the small lamps beside them.
-    const quads = [];
-    for (let q = 0; q < position.getCount() / 4; q++) {
-      const corners = [0, 1, 2, 3].map((k) => position.getElement(q * 4 + k, []));
-      const xs = corners.map((c) => c[0]);
-      const ys = corners.map((c) => c[1]);
-      quads.push({ q, x: [Math.min(...xs), Math.max(...xs)], y: [Math.min(...ys), Math.max(...ys)], corners });
-    }
-    const width = (d) => d.x[1] - d.x[0];
-    const screens = quads.filter((d) => width(d) > 0.08).sort((a, b) => width(b) - width(a));
-    if (screens.length !== 3) throw new Error(`Expected three dashboard screens, found ${screens.length}`);
-    const [center, ...sides] = screens;
-    // Looking down +z, the pilot's left is +x.
-    const [left, right] = sides.sort((a, b) => b.x[0] - a.x[0]);
-    for (const [d, area] of [[center, definition.screens.center], [left, definition.screens.left], [right, definition.screens.right]]) {
-      d.corners.forEach((c, k) => {
-        // The site draws each area upside down, so the screen's top takes the area's bottom.
-        const u = area[0] + (area[2] * (d.x[1] - c[0])) / width(d);
-        const v = area[1] + (area[3] * (c[1] - d.y[0])) / (d.y[1] - d.y[0]);
-        uv.setElement(d.q * 4 + k, [u, v]);
-      });
-    }
-    // The small lamps take the texture's unused, dark corner.
-    for (const d of quads.filter((d) => !screens.includes(d))) for (let k = 0; k < 4; k++) uv.setElement(d.q * 4 + k, [0.99, 0.99]);
-  }
   for (const node of parts(document).filter((n) => n.getName().startsWith("ControlPanelExtras_ScreenSELFMADE"))) {
     for (const prim of node.getMesh().listPrimitives()) prim.setMaterial(blank);
   }
 
-  // Parts without textures need no texture coordinates; only the screens keep them, for the site to draw on.
+  // Parts wholly cut away.
+  for (const node of parts(document)) if (!node.getMesh().listPrimitives().length) node.dispose();
+
+  // Parts without textures need no texture coordinates.
   document.getRoot().listMaterials().find((m) => m.getName() === "Old_White_Metal.005")?.setNormalTexture(null);
   for (const node of parts(document)) {
     for (const prim of node.getMesh().listPrimitives()) {
       const material = prim.getMaterial();
-      if (material !== screen && !textured(material)) prim.setAttribute("TEXCOORD_0", null);
+      if (!textured(material)) prim.setAttribute("TEXCOORD_0", null);
     }
-  }
-
-  // The dashboard's own controls: a backlit key for each, along the console's front lip.
-  const keyMaterial = document.createMaterial("key").setBaseColorFactor([0.06, 0.07, 0.075, 1]).setMetallicFactor(0.3).setRoughnessFactor(0.5);
-  const keys = definition.keys;
-  const keyHeight = keys.y[1] - keys.y[0];
-  for (const [name, [x, width]] of Object.entries(keys.at)) {
-    const mesh = document.createMesh(`key-${name}`).addPrimitive(keyPrimitive(document, keyMaterial, width, keyHeight, keys.depth));
-    scene.addChild(document.createNode(`key-${name}`).setMesh(mesh).setTranslation([x, (keys.y[0] + keys.y[1]) / 2, keys.z]).setExtras({ dashboard: true }));
   }
 
   // Colors and lights.
@@ -192,7 +162,6 @@ async function build(size) {
   panelTexture.setImage(await image.composite([{ input: patch, left: Math.round(lx * width), top: Math.round(ly * height) }]).png().toBuffer()).setMimeType("image/png");
 
   await document.transform(
-    // Keep texture coordinates on the bare screens: the site draws onto them.
     prune({ keepAttributes: true }),
     dedup(),
     unpartition(),
@@ -205,41 +174,33 @@ async function build(size) {
 /** Removes every triangle that lies wholly inside one of the boxes. */
 function cutBoxes(prim, boxes) {
   const position = prim.getAttribute("POSITION");
-  const indices = prim.getIndices();
   const inside = (i) => {
     const p = position.getElement(i, []);
     return boxes.some(([min, max]) => p.every((v, k) => v >= min[k] && v <= max[k]));
   };
+  removeTriangles(prim, (tri) => tri.every(inside));
+}
+
+/** Removes every triangle whose center is inside the box. */
+function cutCentered(prim, [min, max]) {
+  const position = prim.getAttribute("POSITION");
+  removeTriangles(prim, (tri) => {
+    const corners = tri.map((i) => position.getElement(i, []));
+    return min.every((low, k) => {
+      const center = (corners[0][k] + corners[1][k] + corners[2][k]) / 3;
+      return center >= low && center <= max[k];
+    });
+  });
+}
+
+function removeTriangles(prim, drop) {
+  const indices = prim.getIndices();
   const kept = [];
   for (let t = 0; t < indices.getCount(); t += 3) {
     const tri = [indices.getScalar(t), indices.getScalar(t + 1), indices.getScalar(t + 2)];
-    if (!tri.every(inside)) kept.push(...tri);
+    if (!drop(tri)) kept.push(...tri);
   }
   indices.setArray(new Uint32Array(kept));
-}
-
-/** A key: a box whose face looks toward the pilot (-z), set slightly into the lip behind it, flat-shaded. */
-function keyPrimitive(document, material, width, height, depth) {
-  const [x, y] = [width / 2, height / 2];
-  const [front, back] = [-depth, 0.002];
-  // Each face: its four corners, counter-clockwise seen from outside, and its outward direction.
-  const faces = [
-    [[[-x, -y, front], [-x, y, front], [x, y, front], [x, -y, front]], [0, 0, -1]],
-    [[[-x, y, front], [-x, y, back], [x, y, back], [x, y, front]], [0, 1, 0]],
-    [[[-x, -y, front], [x, -y, front], [x, -y, back], [-x, -y, back]], [0, -1, 0]],
-    [[[x, -y, front], [x, y, front], [x, y, back], [x, -y, back]], [1, 0, 0]],
-    [[[-x, -y, front], [-x, -y, back], [-x, y, back], [-x, y, front]], [-1, 0, 0]],
-  ];
-  const positions = [];
-  const normals = [];
-  for (const [q, n] of faces) {
-    for (const corner of [q[0], q[1], q[2], q[0], q[2], q[3]]) {
-      positions.push(...corner);
-      normals.push(...n);
-    }
-  }
-  const accessor = (array) => document.createAccessor().setType("VEC3").setArray(new Float32Array(array));
-  return document.createPrimitive().setAttribute("POSITION", accessor(positions)).setAttribute("NORMAL", accessor(normals)).setMaterial(material);
 }
 
 for (const { file, size } of OUTPUTS) {

@@ -7,7 +7,7 @@ import { fractal, smoothstep } from "../noise";
 import { seeded } from "../random";
 import type { WorldAssets } from "./assets";
 import { Ground, type GroundLook, heightOf, OnPlan, PLAN, type Relief } from "./ground";
-import { hoverView, SignalBeam, useLandmark } from "./Landmark";
+import { SignalBeam, useLandmark } from "./Landmark";
 import { type Placement, pieceHeight, pieces, Scatter, scatterAround } from "./models";
 import { Motes, place, type Prop, Props, shapes, surfaces, type Vec3 } from "./props";
 import { type Sky, SkyDome, WorldAir } from "./sky";
@@ -212,7 +212,7 @@ export const creativeGames: World = {
   Surface: CreativeGamesSurface,
   exposure: 0.85,
   sun: SKY.sun,
-  hoverViews: [hoverView([0, 27, 0], [0, 20, -GATE.z * PLAN])],
+  hoverViews: [{ position: [0, 27, 0], lookAt: [0, 20, -GATE.z * PLAN] }],
   // Down through the canopy toward the gate.
   entryPath: [
     [260, 1000, -2000],

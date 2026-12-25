@@ -80,4 +80,6 @@ export interface Category {
   purpose: string;
   /** Order in the flight. */
   order: number;
+  /** Its color on the ship's displays: the star map, and the cards of the stops there. */
+  color: string;
 }

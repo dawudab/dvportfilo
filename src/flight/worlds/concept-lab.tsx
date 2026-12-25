@@ -6,7 +6,7 @@ import { fractal, smoothstep } from "../noise";
 import { seeded } from "../random";
 import type { WorldAssets } from "./assets";
 import { Ground, type GroundLook, inWorld, OnPlan, PLAN, type Relief } from "./ground";
-import { hoverView, SignalBeam, useLandmark } from "./Landmark";
+import { SignalBeam, useLandmark } from "./Landmark";
 import { Motes, place, type Prop, Props, shapes, strut, surfaces, type Vec3 } from "./props";
 import { type Sky, SkyDome, WorldAir } from "./sky";
 import type { World } from "./types";
@@ -203,7 +203,7 @@ export const conceptLab: World = {
   Surface: ConceptLabSurface,
   exposure: 0.85,
   sun: SKY.sun,
-  hoverViews: [hoverView([-10, 27, 0], inWorld(PILLARS.x, 9, PILLARS.z).toArray()), hoverView([-10, 27, 900], inWorld(CHAIN.x, 5, CHAIN.z).toArray())],
+  hoverViews: [{ position: [-10, 27, 0], lookAt: inWorld(PILLARS.x, 9, PILLARS.z).toArray() }, { position: [-10, 27, 900], lookAt: inWorld(CHAIN.x, 5, CHAIN.z).toArray() }],
   // Down through the storm deck.
   entryPath: [
     [-200, 1000, -2100],

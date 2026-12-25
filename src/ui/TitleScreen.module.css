@@ -1,24 +1,21 @@
 .block {
-  position: relative;
+  width: 100%;
   text-align: center;
-  pointer-events: auto;
 }
 
+/* The site's name, in the display face set wide. */
 .heading {
-  font-size: clamp(2.1rem, 5.4vw, 4.8rem);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 500;
+  font-size: clamp(2.1rem, 9vw, 3.4rem);
+  letter-spacing: 0.01em;
+  line-height: 1.05;
 }
 
 .founder {
-  margin: 1rem 0 2rem;
-  font-size: clamp(1rem, 1.6vw, 1.25rem);
+  margin: 0.5rem 0 1.4rem;
   color: var(--glass-text-2);
-  letter-spacing: 0.02em;
-}
-
-.begin {
-  font-size: 1.125rem;
 }
 
 .systems {
@@ -26,19 +23,16 @@
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  margin: 1.5rem 0 0;
-  font-family: var(--font-display);
-  font-stretch: 112%;
-  font-size: 0.75rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  margin: 1.1rem 0 0;
+  font-size: 0.875rem;
   color: var(--glass-text-2);
 }
 
 .meter {
   display: inline-block;
   width: 4.5rem;
-  height: 1px;
+  height: 3px;
+  border-radius: 2px;
   background: rgb(156 232 221 / 0.25);
   overflow: hidden;
 }
@@ -51,15 +45,15 @@
   transition: transform 300ms ease;
 }
 
-/* The title faces the pilot square-on, without the sight's scale. */
-:global(html[data-flight="on"]) .block.block {
-  transform: none;
+:global(html[data-flight="on"][data-layout="desktop"]) .block {
+  align-self: center;
 }
 
-:global(html[data-flight="on"]) .block.block::before {
-  display: none;
+:global(html[data-flight="on"][data-layout="desktop"]) .heading {
+  font-size: 43px;
+  white-space: nowrap;
 }
 
-:global(html[data-flight="on"]) .block.block::after {
-  display: none;
+:global(html[data-flight="on"][data-layout="desktop"]) .founder {
+  font-size: 18px;
 }

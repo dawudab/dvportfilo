@@ -8,22 +8,10 @@ import type { Project } from "@/content/types";
 import { useDispose } from "../dispose";
 import { palette } from "../palette";
 import { getShared, requestFly, subscribeShared } from "../state";
-import type { HoverView } from "./types";
-
-type Vec3 = [number, number, number];
-
-/**
- * The view of a landmark from a hover point, looking at `target`: in the
- * middle on phones; on desktop to the right of the window text (screen-right
- * is -x), turned aside by a share of the distance.
- */
-export function hoverView(at: Vec3, target: Vec3, aside = 0.2): HoverView {
-  return { position: at, lookAt: [target[0] + (target[2] - at[2]) * aside, target[1], target[2]], lookAtCentered: target };
-}
 
 /**
  * A landmark answers the visitor: it lights up while hovered, or while its
- * link on the glass is hovered or focused, and selecting it flies there.
+ * link on the dash is hovered or focused, and selecting it flies there.
  * Spread `bind` on the part that takes the pointer.
  */
 export function useLandmark(project: Project) {
