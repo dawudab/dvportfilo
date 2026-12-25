@@ -27,7 +27,8 @@ export type Pose = {
 };
 
 type Leg = (u: number, out: Pose) => void;
-type StopPose = { scene: Scene; position: Vector3; direction: Vector3 };
+/** `course`: which way the ship is moving there, where that isn't the way it faces. */
+type StopPose = { scene: Scene; position: Vector3; direction: Vector3; course?: Vector3 };
 
 export function createPose(): Pose {
   return { scene: "space", position: new Vector3(), direction: new Vector3(0, 0, 1), cloud: 0, heat: 0, fall: 0 };
@@ -87,6 +88,9 @@ function dayView(planet: Vector3) {
   return sun.multiplyScalar(Math.cos(DAY_VIEW_ANGLE)).addScaledVector(left, Math.sin(DAY_VIEW_ANGLE));
 }
 
+/** The orbit around the sun: how far from its center, and how far the ship's nose leads (radians). */
+const ORBIT = { distance: 4300, lead: 0.1 };
+
 function spacePose(stop: Stop, previous: Vector3): StopPose {
   if (stop.scene === "home") {
     return { scene: "space", position: new Vector3(), direction: SUN_POSITION.clone().normalize() };
@@ -99,10 +103,11 @@ function spacePose(stop: Stop, previous: Vector3): StopPose {
   }
   if (stop.scene === "sun") {
     const from = previous.clone().sub(SUN_POSITION).normalize();
-    // Close enough to fill the window as a planet does.
-    const position = SUN_POSITION.clone().addScaledVector(from, 5200);
-    const toSun = SUN_POSITION.clone().sub(position).normalize();
-    return { scene: "space", position, direction: toSun };
+    const position = SUN_POSITION.clone().addScaledVector(from, ORBIT.distance);
+    // It passes sideways into its orbit, facing the sun but turned a little the way it is going.
+    const course = new Vector3().crossVectors(UP, from).normalize();
+    const direction = from.clone().negate().applyAxisAngle(UP, -ORBIT.lead);
+    return { scene: "space", position, direction, course };
   }
   // The black hole.
   const from = previous.clone().sub(BLACK_HOLE_POSITION).normalize();
@@ -135,8 +140,8 @@ function set(out: Pose, scene: Scene, cloud = 0, heat = 0) {
 function cruise(a: StopPose, b: StopPose): Leg {
   const length = a.position.distanceTo(b.position);
   const across = b.position.clone().sub(a.position).normalize();
-  const p1 = a.position.clone().addScaledVector(a.direction.clone().add(across).normalize(), length * 0.3);
-  const p2 = b.position.clone().addScaledVector(b.direction, -length * 0.35);
+  const p1 = a.position.clone().addScaledVector((a.course ?? a.direction).clone().add(across).normalize(), length * 0.3);
+  const p2 = b.position.clone().addScaledVector(b.course ?? b.direction, -length * 0.35);
   const travel = new Vector3();
   return (u, out) => {
     set(out, "space");
@@ -183,7 +188,7 @@ function departure(a: StopPose, b: StopPose, category: CategoryId): Leg {
   const leave = center.clone().addScaledVector(out0, world.planet.radius * 1.08);
   const length = leave.distanceTo(b.position);
   const p1 = leave.clone().addScaledVector(out0, length * 0.3);
-  const p2 = b.position.clone().addScaledVector(b.direction, -length * 0.35);
+  const p2 = b.position.clone().addScaledVector(b.course ?? b.direction, -length * 0.35);
   const climb = new CatmullRomCurve3([a.position, ...world.exitPath.map((p) => new Vector3(...p))]);
   const travel = new Vector3();
   return (u, out) => {
@@ -226,7 +231,15 @@ function fall(a: StopPose): Leg {
   };
 }
 
-export type Track = { pose: (f: number, out: Pose) => Pose; stopPoses: StopPose[]; last: number };
+export type Track = {
+  pose: (f: number, out: Pose) => Pose;
+  /** How much the sun holds the ship in orbit at a flight position: 1 at its stop, 0 half a leg away. */
+  orbitHold: (f: number) => number;
+  /** Carries a pose around the sun by an angle. */
+  orbit: (angle: number, out: Pose) => void;
+  stopPoses: StopPose[];
+  last: number;
+};
 
 export function buildTrack(stops: Stop[]): Track {
   const poses: StopPose[] = [];
@@ -248,9 +261,17 @@ export function buildTrack(stops: Stop[]): Track {
   const last = poses.length - 1;
   legs.push(fall(poses[last]));
 
+  const sunStop = stops.findIndex((s) => s.scene === "sun");
+
   return {
     stopPoses: poses,
     last,
+    orbitHold: (f) => 1 - smooth(0, 0.5, Math.abs(f - sunStop)),
+    orbit(angle, out) {
+      if (out.scene !== "space") return;
+      out.position.sub(SUN_POSITION).applyAxisAngle(UP, angle).add(SUN_POSITION);
+      out.direction.applyAxisAngle(UP, angle);
+    },
     pose(f, out) {
       const i = Math.min(Math.max(Math.floor(f), 0), last);
       legs[i](Math.min(Math.max(f - i, 0), 1), out);

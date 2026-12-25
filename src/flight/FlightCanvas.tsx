@@ -3,7 +3,7 @@
 import { Environment, Lightformer, PerformanceMonitor, useProgress } from "@react-three/drei";
 import { Canvas, createPortal, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
-import { EffectPass, ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
+import { type BloomEffect, EffectPass, ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Color, type DirectionalLight, type Group, type PerspectiveCamera, Vector3 } from "three";
 import { journey } from "@/content/journey";
@@ -75,6 +75,18 @@ export default function FlightCanvas() {
 }
 
 /**
+ * Bloom blurs its brightest pixels across the whole picture, so on a phone one
+ * pixel past what its colors can hold would turn all of it black. This keeps
+ * every pixel that bloom reads within bounds.
+ */
+function boundBloom(bloom: BloomEffect | null) {
+  const material = bloom?.luminanceMaterial;
+  if (!material) return;
+  material.fragmentShader = material.fragmentShader.replace("texture2D(inputBuffer,vUv)", "clamp(texture2D(inputBuffer,vUv),0.0,64.0)");
+  material.needsUpdate = true;
+}
+
+/**
  * The finished picture, the same at every quality level: one tone mapping,
  * dithered so gradients don't band. Effects are added at the best level only.
  */
@@ -86,7 +98,7 @@ function Picture({ effects }: { effects: boolean }) {
   return (
     <EffectComposer ref={composer} multisampling={0}>
       <>
-        {effects && <Bloom mipmapBlur intensity={0.55} luminanceThreshold={0.82} luminanceSmoothing={0.2} />}
+        {effects && <Bloom ref={boundBloom} mipmapBlur intensity={0.55} luminanceThreshold={0.82} luminanceSmoothing={0.2} />}
         {effects && <Noise premultiply opacity={0.5} />}
         {effects && <Vignette offset={0.32} darkness={0.6} />}
       </>
@@ -131,6 +143,9 @@ function LoadReporter() {
 
 /** The picture's exposure in space: planets in full sun, and the sun itself, without washing out. */
 const SPACE_EXPOSURE = 0.85;
+
+/** Radians per second around the sun: once in about 80 seconds. */
+const ORBIT_RATE = (2 * Math.PI) / 80;
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -225,6 +240,8 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       window: { cloud: 0, veil: new Color(1, 1, 1), heat: 0, tint: 0 } as WindowState,
       cockpit: { lag: { x: 0, y: 0, z: 0 }, stretch: 0, lean: 0, look: { right: 0, up: 0 } } as CockpitMotion,
       dust: { velocity: new Vector3(), warm: 0 },
+      /** Around the sun: how far, in radians, and how fast. */
+      orbit: { angle: 0, rate: 0 },
     }),
     [],
   );
@@ -254,6 +271,17 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     const t = state.clock.elapsedTime;
     const moving = flight.motion;
     track.pose(flight.f, pose);
+
+    // At its stop the ship circles the sun; leaving, it swings back onto its course.
+    const { orbit } = ship;
+    const hold = track.orbitHold(flight.f);
+    if (!moving || hold === 0) orbit.angle = orbit.rate = 0;
+    else {
+      orbit.rate = damp(orbit.rate, hold === 1 ? ORBIT_RATE : 0, 0.8, dt);
+      orbit.angle += orbit.rate * dt;
+      if (hold === 1 && orbit.angle > Math.PI) orbit.angle -= 2 * Math.PI;
+      track.orbit(orbit.angle * hold, pose);
+    }
 
     // A world is built once its files are in and the ship nears it, then kept
     // (hidden while away), so later passes don't stall while its shaders

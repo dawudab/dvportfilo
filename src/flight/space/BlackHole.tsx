@@ -41,10 +41,12 @@ export function BlackHole() {
             }
             return c;
           }
+          // pow() of a negative number has no answer on some phones.
+          float squared(float v) { return v * v; }
           vec3 disc(float r, float angle, float side) {
             // Hot near the inside, fading out; brighter where it turns toward the ship.
             float band = smoothstep(RH * 1.6, RH * 2.0, r) * (1.0 - smoothstep(RH * 3.2, RH * 5.5, r));
-            float streaks = 0.55 + 0.45 * fbm(vec3(angle * 2.0 - uTime * 0.25 / r, r * 40.0, 1.0));
+            float streaks = 0.55 + 0.45 * fbm(vec3(angle * 2.0 - uTime * 0.25 / max(r, RH), r * 40.0, 1.0));
             float beam = 0.6 + 0.8 * smoothstep(-1.0, 1.0, side);
             vec3 hot = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.92, 0.8), smoothstep(RH * 3.0, RH * 1.8, r));
             return hot * band * streaks * beam * 2.2;
@@ -63,10 +65,10 @@ export function BlackHole() {
             vec3 front = disc(rd, atan(q.y, q.x), side) * step(p.y, 0.0);
             vec3 back = disc(rd, atan(q.y, q.x), side) * step(0.0, p.y) * step(RH, d);
             // The disc's far side, lifted over the top of the hole (and faintly under it).
-            float arc = exp(-pow((d - RH * 1.75) / 0.018, 2.0)) * (0.35 + 0.65 * smoothstep(-0.2, 0.9, dir.y));
+            float arc = exp(-squared((d - RH * 1.75) / 0.018)) * (0.35 + 0.65 * smoothstep(-0.2, 0.9, dir.y));
             vec3 halo = vec3(1.0, 0.7, 0.4) * arc * (0.6 + 0.4 * fbm(vec3(dir * 4.0, uTime * 0.1))) * 1.6;
             // The photon ring: a thin line of light right at the edge.
-            vec3 ring = vec3(1.0, 0.86, 0.7) * exp(-pow((d - RH * 1.08) / 0.0035, 2.0)) * 1.5;
+            vec3 ring = vec3(1.0, 0.86, 0.7) * exp(-squared((d - RH * 1.08) / 0.0035)) * 1.5;
             color = color + back + halo + ring;
             color *= step(RH, d);
             color += front;

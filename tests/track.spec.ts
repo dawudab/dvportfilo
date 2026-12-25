@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { journey } from "../src/content/journey";
 import type { CategoryId } from "../src/content/types";
-import { planetPosition, SUN_POSITION, towardSun } from "../src/flight/layout";
+import { BLACK_HOLE_POSITION, planetPosition, SUN_POSITION, towardSun } from "../src/flight/layout";
 import { buildTrack, createPose } from "../src/flight/track";
 import { worlds } from "../src/flight/worlds";
 
@@ -25,6 +25,26 @@ test.describe("Flight track", () => {
       }
       // The sun's radius is about 1,000.
       expect(pose.position.distanceTo(SUN_POSITION), `at ${f.toFixed(3)} near the sun`).toBeGreaterThan(2000);
+    }
+  });
+
+  test("around the sun the ship keeps its distance, and swings back clear of everything", () => {
+    const track = buildTrack(STOPS);
+    const pose = createPose();
+    const sun = STOPS.findIndex((s) => s.key === "derrick");
+    expect(track.orbitHold(sun)).toBe(1);
+    expect(track.orbitHold(sun - 0.5)).toBe(0);
+    expect(track.orbitHold(sun + 0.5)).toBe(0);
+    for (let angle = -Math.PI; angle <= Math.PI; angle += Math.PI / 12) {
+      for (let f = sun - 0.5; f <= sun + 0.5; f += 0.01) {
+        track.pose(f, pose);
+        track.orbit(angle * track.orbitHold(f), pose);
+        if (pose.scene !== "space" || pose.cloud > 0) continue;
+        const at = `at ${f.toFixed(2)}, ${angle.toFixed(1)} around`;
+        expect(pose.position.distanceTo(SUN_POSITION), `${at}, from the sun`).toBeGreaterThan(2000);
+        expect(pose.position.distanceTo(BLACK_HOLE_POSITION), `${at}, from the black hole`).toBeGreaterThan(5000);
+        for (const planet of PLANETS) expect(pose.position.distanceTo(planetPosition(planet)) - worlds[planet].planet.radius, `${at}, from ${planet}`).toBeGreaterThan(0);
+      }
     }
   });
 
