@@ -161,8 +161,8 @@ Required attribution:
 ### Skies, materials and rocks: Poly Haven (CC0)
 
 - License: CC0, https://polyhaven.com/license. No credit is required; it is given here anyway.
-- Skies (`tonemapped.jpg`, shown cropped below the horizon; the 1k HDR, shrunk to 128 × 64, only lights): `qwantani_dusk_2_puresky` (Client Systems), `industrial_sunset_puresky` (Tools & Products, warmed), `citrus_orchard_road_puresky` (Creative & Games, dimmed toward teal), `overcast_soil_puresky` (Concept Lab, darkened), `qwantani_moonrise_puresky` (Partnerships).
-- Materials (2k JPG color maps, and normal maps for all but `aerial_asphalt_01`; `concrete_layers_02` also uses its ARM map): `aerial_asphalt_01`, `concrete_layers_02` (Client Systems), `rock_face_03`, `coast_sand_01` (Tools & Products), `rocky_terrain_02`, `mossy_rock` (Creative & Games), `snow_02` (Partnerships).
+- Skies (`tonemapped.jpg`, shown cropped below the horizon; the 1k HDR, shrunk to 128 × 64, only lights): `qwantani_dusk_2_puresky` (Client Systems: its HDR only lights the towers; the sky is drawn in code), `industrial_sunset_puresky` (Tools & Products, warmed), `citrus_orchard_road_puresky` (Creative & Games, dimmed toward teal), `overcast_soil_puresky` (Concept Lab, darkened), `qwantani_moonrise_puresky` (Partnerships).
+- Materials (2k JPG color and normal maps): `rock_face_03`, `coast_sand_01` (Tools & Products), `rocky_terrain_02`, `mossy_rock` (Creative & Games), `snow_02` (Partnerships).
 - Models (1k glTF): `namaqualand_cliff_01`, `namaqualand_boulders_01` (Tools & Products), `fern_02`, `rock_moss_set_01` (Creative & Games).
 - Kept out of git in `assets-src/<name with dashes>/` and `assets-src/sky-*/`.
 
@@ -192,6 +192,7 @@ Generated in the browser, alongside the files above (and in their place until th
 
 - Starfield, nebula, dust, the black hole and the sun (`src/flight/space/`)
 - Every planet: surfaces, relief, clouds, lightning, night glow, air and rings (`src/flight/space/Planet.tsx`, `src/flight/space/planetSurfaces.ts`), all drawn from one noise volume made on the GPU at start (`src/flight/shaders/volume.ts`)
+- Client Systems' sky, clouds, haze, bay, quay, far shore, mountains, lit city blocks, street lights and ringed tower (`src/flight/worlds/client-systems.tsx`, sharing `src/flight/worlds/sky.tsx`)
 - Each world's terrain shape, sea, haze, crystals, rings, cableway, pollen, floating islands, lightning, sky rings, far city blocks and street lights, and every landmark (`src/flight/worlds/`)
 - Cockpit instrument screens (`src/flight/cockpit/instruments.ts`) and canopy scratches (`src/flight/cockpit/glass.ts`)
 - The cockpit's own light comes from code-built light panels (drei `Lightformer`); each world's light comes from its small HDR.
@@ -202,13 +203,13 @@ Measured by `tests/budgets.spec.ts`. Budgets: 5 MB (phone) and 8 MB (computer) b
 
 | | Phone | Computer |
 | --- | --- | --- |
-| Before the journey starts | 4.43 MB | 5.30 MB |
-| Client Systems | 2.39 MB | 6.26 MB |
-| Tools & Products | 3.07 MB | 8.68 MB |
-| Creative & Games | 2.78 MB | 7.73 MB |
-| Concept Lab | 2.36 MB | 6.12 MB |
-| Partnerships | 2.76 MB | 7.12 MB |
-| Space (asteroids) | 1.08 MB | 2.73 MB |
+| Before the journey starts | 4.44 MB | 2.23 MB |
+| Client Systems | 0.60 MB | 1.40 MB |
+| Tools & Products | 2.67 MB | 7.18 MB |
+| Creative & Games | 2.33 MB | 6.01 MB |
+| Concept Lab | 1.97 MB | 4.67 MB |
+| Partnerships | 2.29 MB | 5.37 MB |
+| Space (asteroids) | 0.77 MB | 1.78 MB |
 
 ## Sound
 

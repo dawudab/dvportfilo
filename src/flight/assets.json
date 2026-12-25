@@ -8,12 +8,7 @@
   },
   "worlds": {
     "client-systems": [
-      { "name": "sky", "kind": "sky", "source": "sky-qwantani-dusk/tonemapped.jpg", "below": 0.06, "width": { "phone": 2048, "computer": 3072 } },
       { "name": "sky-light", "kind": "light", "source": "sky-qwantani-dusk/qwantani_dusk_2_puresky_1k.hdr", "width": { "phone": 128, "computer": 128 } },
-      { "name": "asphalt-color", "kind": "color", "source": "asphalt/aerial_asphalt_01_diff_2k.jpg", "width": { "phone": 1024, "computer": 2048 } },
-      { "name": "concrete-color", "kind": "color", "source": "concrete/concrete_layers_02_diff_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
-      { "name": "concrete-normal", "kind": "normal", "source": "concrete/concrete_layers_02_nor_gl_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
-      { "name": "concrete-arm", "kind": "data", "source": "concrete/concrete_layers_02_arm_2k.jpg", "width": { "phone": 512, "computer": 1024 } },
       { "name": "towers", "kind": "model", "source": "city-towers/scene.gltf", "pieces": "each", "drop": "flare", "width": { "phone": 512, "computer": 1024 } }
     ],
     "tools-products": [

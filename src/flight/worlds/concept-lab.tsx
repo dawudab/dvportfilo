@@ -390,7 +390,7 @@ function ConceptLabSurface({ projects, detail, assets }: { projects: Project[]; 
   return (
     <>
       <SkyDome a={AIR} body={SKY} extra={sky} />
-      <WorldAir a={AIR} environment={environment} turn={skyTurn(AIR, SKY_IMAGE)} intensity={0.6} />
+      <WorldAir haze={AIR.hazeCool} density={AIR.fogDensity} environment={environment} turn={skyTurn(AIR, SKY_IMAGE)} intensity={0.6} />
       <Plain basalt={textures["basalt-color"]} />
       <Outcrops ground={models["basalt-ground"]} columns={models["basalt-columns"]} detail={detail} />
       <Fragments count={Math.round(260 * detail)} />

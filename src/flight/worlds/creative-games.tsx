@@ -453,7 +453,7 @@ function CreativeGamesSurface({ projects, detail, assets }: { projects: Project[
   return (
     <>
       <SkyDome a={AIR} body={SKY} extra={sky} />
-      <WorldAir a={AIR} environment={environment} turn={skyTurn(AIR, SKY_IMAGE)} intensity={0.9} />
+      <WorldAir haze={AIR.hazeCool} density={AIR.fogDensity} environment={environment} turn={skyTurn(AIR, SKY_IMAGE)} intensity={0.9} />
       <Ground textures={textures} />
       <Undergrowth models={models} detail={detail} />
       <GiantPlants count={Math.round(320 * detail)} />

@@ -67,7 +67,7 @@ export function atmosphereUniforms(a: Atmosphere) {
   };
 }
 
-const worldVertex = /* glsl */ `
+export const worldVertex = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vNormalW;
   void main() {
@@ -202,10 +202,10 @@ export function SkyDome({ a, body, extra }: { a: Atmosphere; body: string; extra
  * space), and the world's light (its HDR, turned with its sky) on every
  * standard material in the world that has no light of its own.
  */
-export function WorldAir({ a, environment, turn = 0, intensity = 1 }: { a: Atmosphere; environment?: Texture | null; turn?: number; intensity?: number }) {
+export function WorldAir({ haze, density, environment, turn = 0, intensity = 1 }: { haze: Color; density: number; environment?: Texture | null; turn?: number; intensity?: number }) {
   const marker = useRef<Group>(null);
   const scene = useThree((s) => s.scene);
-  const fog = useMemo(() => new FogExp2(a.hazeCool.getHex(), a.fogDensity), [a]);
+  const fog = useMemo(() => new FogExp2(haze.getHex(), density), [haze, density]);
   useEffect(() => () => void (scene.fog === fog && (scene.fog = null)), [scene, fog]);
   // The world's materials, lit once they have mounted (a few frames, for parts that mount late).
   const lighting = useRef(0);
