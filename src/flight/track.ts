@@ -99,7 +99,8 @@ function spacePose(stop: Stop, previous: Vector3): StopPose {
   }
   if (stop.scene === "sun") {
     const from = previous.clone().sub(SUN_POSITION).normalize();
-    const position = SUN_POSITION.clone().addScaledVector(from, 14000);
+    // Close enough to fill the window as a planet does.
+    const position = SUN_POSITION.clone().addScaledVector(from, 5200);
     const toSun = SUN_POSITION.clone().sub(position).normalize();
     return { scene: "space", position, direction: toSun };
   }

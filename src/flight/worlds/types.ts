@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { Vector3 } from "three";
+import type { Color, Vector3 } from "three";
 import type { Project } from "@/content/types";
 import type { PlanetLook } from "../space/Planet";
 import type { WorldAssets } from "./assets";
@@ -17,6 +17,8 @@ export type World = {
   Surface: ComponentType<{ projects: Project[]; detail: number; assets: WorldAssets }>;
   /** The picture's exposure on the surface, set once for the world (space uses SPACE_EXPOSURE). */
   exposure: number;
+  /** The color of its clouds, which the ship passes through to land and to leave: its own sky's. */
+  veil: Color;
   /** The direction of the world's sun, for the cockpit's light. */
   sun: Vector3;
   /** The ship's hover position beside each landmark, in registry order. */

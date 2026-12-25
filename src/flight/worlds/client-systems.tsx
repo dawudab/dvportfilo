@@ -527,6 +527,7 @@ export const clientSystems: World = {
   },
   Surface: ClientSystemsSurface,
   exposure: 0.8,
+  veil: SKY.horizon,
   sun: SKY.sun,
   hoverViews: [{ position: [SHIP_HOVER.x, SHIP_HOVER.y, SHIP_HOVER.z], lookAt: [-95, 22, 190] }],
   // Down out of the clouds over the sea, then in along the shore to the tower.

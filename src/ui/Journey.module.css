@@ -158,31 +158,13 @@
   animation: none;
 }
 
-/*
- * Phones: each stop's card sits on the ship screen, under the course slider
- * and above the bar, with nothing over the view. Its details rise over the ship screen when opened
- * (styled with the other opened pages, in globals.css).
- */
+/* Phones: the display is narrower and taller (the "phone" console in definition.json). */
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .card {
-  top: calc(var(--course-top) + var(--course-h));
-  left: var(--screen-left);
-  right: 0;
-  bottom: var(--bar-h);
-  padding: 4px var(--screen-pad) 12px;
-  background: none;
-  /* Centered when it fits; from the top, scrolling, when it doesn't. */
-  align-items: safe center;
-  overflow-y: auto;
+  width: 360px;
+  height: 262px;
+  transform: translate(calc(50vw - 180px), calc(100svh - 370px));
 }
 
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .details:not([data-shown]) {
-  display: none;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .cue {
-  top: auto;
-  left: var(--screen-left);
-  right: 0;
-  bottom: var(--bar-h);
-  padding-bottom: 12px;
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .details {
+  padding: 16px 18px 28px;
 }

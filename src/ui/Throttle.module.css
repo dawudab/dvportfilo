@@ -18,8 +18,8 @@
   color: var(--mint);
 }
 
-/* On the console: the lever is drawn there, so the slider over it is felt, not seen. */
-.throttle[data-surface] {
+/* The lever is drawn on the console, so the slider over it is felt, not seen. */
+.throttle {
   position: fixed;
   top: 0;
   left: 0;
@@ -29,7 +29,7 @@
   display: flex;
 }
 
-.throttle[data-surface] input {
+.throttle input {
   appearance: none;
   flex: none;
   width: 52px;
@@ -40,55 +40,38 @@
   background: none;
   opacity: 0;
   cursor: grab;
+  touch-action: none;
 }
 
-.throttle[data-surface] input:active {
+.throttle input:active {
   cursor: grabbing;
 }
 
-.throttle[data-surface] input::-webkit-slider-thumb {
+.throttle input::-webkit-slider-thumb {
   appearance: none;
   width: 48px;
   height: 34px;
 }
 
-.throttle[data-surface]:has(input:focus-visible) {
+.throttle:has(input:focus-visible) {
   outline: 2px solid var(--mint);
   border-radius: 8px;
 }
 
-.throttle[data-surface] .names {
+.throttle .names {
   flex: 1;
   flex-direction: column-reverse;
   padding: 20px 0;
 }
 
-.throttle[data-surface] .names li {
+.throttle .names li {
   padding: 6px 0 6px 2px;
 }
 
-:global(html:not([data-layout="desktop"])) .throttle[data-surface] {
-  display: none;
+:global(html:not([data-layout="desktop"])) .names {
+  font-size: 17px;
 }
 
-/* In the Menu page. */
-.throttle:not([data-surface]) {
-  flex: 1;
-  padding: 10px 0 14px;
-}
-
-.throttle:not([data-surface]) p {
-  font-weight: 600;
-  color: var(--glass-text-2);
-}
-
-.throttle:not([data-surface]) input {
-  width: 100%;
-  height: 44px;
-  margin: 0;
-  accent-color: var(--mint);
-}
-
-.throttle:not([data-surface]) .names {
-  font-size: 1rem;
+:global(html:not([data-layout="desktop"])) .names li {
+  padding: 12px 24px 12px 6px;
 }

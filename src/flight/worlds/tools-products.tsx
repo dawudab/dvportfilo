@@ -224,6 +224,7 @@ export const toolsProducts: World = {
   },
   Surface: ToolsProductsSurface,
   exposure: 0.8,
+  veil: SKY.horizon,
   sun: SKY.sun,
   hoverViews: [
     { position: [0, 24, 0], lookAt: inWorld(KNOT.x, 9, KNOT.z).toArray() },

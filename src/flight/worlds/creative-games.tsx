@@ -211,6 +211,7 @@ export const creativeGames: World = {
   },
   Surface: CreativeGamesSurface,
   exposure: 0.85,
+  veil: SKY.horizon,
   sun: SKY.sun,
   hoverViews: [{ position: [0, 27, 0], lookAt: [0, 20, -GATE.z * PLAN] }],
   // Down through the canopy toward the gate.

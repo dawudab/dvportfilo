@@ -4,10 +4,14 @@
   z-index: 0;
 }
 
-/* Phones draw the 3D only in the view, above or beside the ship screen: fewer pixels, so each can be sharper. */
+/*
+ * Phones: as tall as the screen gets, so nothing resizes as the browser's bars
+ * come and go. The margins do nothing here but carry, in pixels, what the bars
+ * and the notch can cover (read by FlightCanvas.tsx): the console keeps clear of it.
+ */
 :global(html:not([data-layout="desktop"])) .layer {
-  right: auto;
   bottom: auto;
-  width: var(--view-w);
-  height: var(--view-h);
+  height: 100lvh;
+  scroll-margin-right: env(safe-area-inset-right);
+  scroll-margin-bottom: calc(100lvh - 100svh + env(safe-area-inset-bottom));
 }

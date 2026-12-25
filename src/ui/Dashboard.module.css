@@ -61,17 +61,17 @@
 }
 
 /*
- * Desktop: each key's label is lit on the key's face, and the pages sit on
+ * In flight: each key's label is lit on the key's face, and the pages sit on
  * the main display. Both are placed by cockpit/surfaces.ts.
  */
-:global(html[data-flight="on"][data-layout="desktop"]) .dashboard,
-:global(html[data-flight="on"][data-layout="desktop"]) .screen {
+:global(html[data-flight="on"]) .dashboard,
+:global(html[data-flight="on"]) .screen {
   max-width: none;
   margin: 0;
   padding: 0;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .key {
+:global(html[data-flight="on"]) .key {
   position: fixed;
   top: 0;
   left: 0;
@@ -82,12 +82,12 @@
   display: flex;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .fill {
+:global(html[data-flight="on"]) .fill {
   display: flex;
   flex: 1;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .label {
+:global(html[data-flight="on"]) .label {
   position: relative;
   flex: 1;
   justify-content: center;
@@ -101,33 +101,27 @@
   transition: color 160ms ease;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .label:hover,
-:global(html[data-flight="on"][data-layout="desktop"]) .label:focus-visible,
-:global(html[data-flight="on"][data-layout="desktop"]) .label[aria-expanded="true"],
-:global(html[data-flight="on"][data-layout="desktop"]) .label[aria-pressed="true"] {
+:global(html[data-flight="on"]) .label:hover,
+:global(html[data-flight="on"]) .label:focus-visible,
+:global(html[data-flight="on"]) .label[aria-expanded="true"],
+:global(html[data-flight="on"]) .label[aria-pressed="true"] {
   color: #fff;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .label:focus-visible {
+:global(html[data-flight="on"]) .label:focus-visible {
   outline: 2px solid var(--mint);
   outline-offset: 1px;
 }
 
 /* Each key's touch area reaches past its face, mostly below it: the course slider is just above. */
-:global(html[data-flight="on"][data-layout="desktop"]) .label::before {
+:global(html[data-flight="on"]) .label::before {
   content: "";
   position: absolute;
   inset: -4px 0 -14px;
 }
 
-/* Menu is a phone control. */
-:global(html[data-flight="on"][data-layout="desktop"]) .key[data-phone]:not([data-surface]),
-:global(html[data-flight="on"][data-layout="desktop"]) .close {
-  display: none;
-}
-
 /* The main display: one page at a time, in a fixed box scaled onto the screen. */
-:global(html[data-flight="on"][data-layout="desktop"]) .screen {
+:global(html[data-flight="on"]) .screen {
   position: fixed;
   top: 0;
   left: 0;
@@ -141,7 +135,7 @@
   display: none;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .screen[data-open] {
+:global(html[data-flight="on"]) .screen[data-open] {
   visibility: visible;
 }
 
@@ -149,7 +143,7 @@
   animation: screen-on 220ms steps(6) both;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .page {
+:global(html[data-flight="on"]) .page {
   height: 100%;
   padding: 18px 26px;
   color: var(--glass-text);
@@ -158,11 +152,11 @@
   outline: none;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .page :is(p, a) {
+:global(html[data-flight="on"]) .page :is(p, a) {
   font-size: inherit;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .destinations {
+:global(html[data-flight="on"]) .destinations {
   columns: 3;
   column-gap: 20px;
   margin-top: 4px;
@@ -170,7 +164,7 @@
   line-height: 1.8;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .line {
+:global(html[data-flight="on"]) .line {
   font-size: 17px;
   line-height: 1.4;
 }
@@ -183,114 +177,30 @@
   outline: none;
 }
 
-/*
- * Phones: the ship screen under (or beside) the view, with a bar of keys
- * along its foot; the rest of the controls are in its Menu page.
- */
-.shipScreen {
-  display: none;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .shipScreen {
-  display: block;
-  position: fixed;
-  top: var(--screen-top);
-  left: var(--screen-left);
-  right: 0;
-  bottom: 0;
-  z-index: 1;
-  background:
-    radial-gradient(120% 60% at 50% 0%, rgb(156 232 221 / 0.07), transparent 70%),
-    linear-gradient(var(--console), var(--console-2));
-  border-top: 1px solid rgb(156 232 221 / 0.3);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 -14px 28px rgb(0 0 0 / 0.55);
-}
-
-:global(html[data-layout="sideways"][data-flight="on"]) .shipScreen {
-  border-top: 0;
-  border-left: 1px solid rgb(156 232 221 / 0.3);
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .dashboard {
-  position: fixed;
-  left: var(--screen-left);
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  max-width: none;
-  margin: 0;
-  padding: 0 calc(var(--screen-pad) - 12px) env(safe-area-inset-bottom);
-  border-top: 1px solid rgb(156 232 221 / 0.14);
-  background: var(--console-2);
-}
-
-/* An open page covers the ship screen, bar and all; its Close takes the bar's place. */
-:global(html[data-flight="on"][data-page-open]:not([data-layout="desktop"])) .dashboard {
-  display: none;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .keys {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 0;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .key[data-phone="menu"] {
-  display: none;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .key {
-  display: flex;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .fill {
-  display: flex;
-  flex: 1;
-}
-
+/* Phones: larger type and keys, on a narrower display that scrolls. */
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .label {
-  flex: 1;
-  justify-content: center;
-  min-height: 56px;
-  padding: 0 4px;
   font-size: 15px;
-  font-weight: 600;
-  text-decoration: none;
-  text-align: center;
-  color: var(--glass-text-2);
 }
 
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .label[aria-expanded="true"] {
-  color: #fff;
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .label::before {
+  inset: -3px -2px -8px;
 }
 
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .label:focus-visible {
-  outline: 2px solid var(--mint);
-  outline-offset: -4px;
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .screen {
+  overflow-y: auto;
 }
 
-/* An opened page's Close, at the top of the raised page. */
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .close {
-  position: fixed;
-  top: calc(var(--sheet-top) + 12px);
-  right: max(12px, env(safe-area-inset-right));
-  z-index: 9;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 16px;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--mint);
-  background: rgb(156 232 221 / 0.08);
-  border: 1px solid rgb(156 232 221 / 0.4);
-  border-radius: 22px;
-  cursor: pointer;
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .page {
+  height: auto;
+  min-height: 100%;
+  padding: 16px 18px 28px;
+  font-size: 17px;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .destinations {
-  font-size: 1.0625rem;
+  columns: auto;
+  font-size: 17px;
+  line-height: 1.6;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .destinations a {
@@ -299,25 +209,36 @@
   min-height: 44px;
 }
 
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .line {
-  font-size: 1rem;
-  margin-top: 0.75rem;
+/* Close, in the display's top corner: on phones the page may have been opened from a card. */
+.closeCorner {
+  display: none;
 }
 
-/* The Menu page: the rest of the controls, as a list of large rows. */
-.menu {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .closeCorner {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  transform-origin: 0 0;
+  transform: scale(0);
+  pointer-events: none;
 }
 
-.menu > li {
-  display: flex;
-  border-bottom: 1px solid rgb(156 232 221 / 0.14);
-}
-
-:global(html[data-flight="on"]) .menu .label {
-  justify-content: flex-start;
-  min-height: 56px;
-  font-size: 16px;
+.close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mint);
+  background: var(--console-2);
+  border: 1px solid rgb(156 232 221 / 0.4);
+  border-radius: 8px;
+  cursor: pointer;
+  pointer-events: auto;
 }

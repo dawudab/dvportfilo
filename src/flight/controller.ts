@@ -1,8 +1,10 @@
 import { documentTitle, journey, stopForLocation, type Stop } from "@/content/journey";
 import { holdInClouds, worldSpans } from "./holds";
 import { site } from "@/content/site";
+import { subscribeLayout } from "@/ui/layout";
 import { getMotion, subscribeMotion } from "./motion";
 import { dropPage, flight, flightMoved, getShared } from "./state";
+import { face, startLooking } from "./look";
 import { getSpeed } from "./throttle";
 import { DWELL, FALL, LAUNCH, SPEEDS, STILL_FADE, WAKE, flyDuration } from "./timing";
 
@@ -83,6 +85,7 @@ export function startFlight(): () => void {
   let fadeStart = -1;
   let cueShown = false;
   let previous = performance.now();
+  let place = 0; // where the last frame's scroll was
   const presence = new Array(stops.length).fill(-1);
   let focusOnArrival = -1;
   let detailsShown = -1;
@@ -128,6 +131,8 @@ export function startFlight(): () => void {
 
   function flyTo(stop: Stop, push: boolean) {
     const i = stops.indexOf(stop);
+    // Under way, the pilot looks ahead.
+    face("center");
     setUrl(stop, push);
     if (i > 0) markLaunched();
     endLaunch();
@@ -214,7 +219,9 @@ export function startFlight(): () => void {
 
   function onFlyRequest(e: Event) {
     const stop = stops.find((s) => s.key === (e as CustomEvent<string>).detail);
-    if (stop) flyTo(stop, true);
+    if (!stop) return;
+    dropPage();
+    flyTo(stop, true);
   }
 
   function onPopState() {
@@ -252,8 +259,8 @@ export function startFlight(): () => void {
       if (t >= 1) endFlight();
     }
 
-    const y = window.scrollY;
-    const target = positionAt(y);
+    place = window.scrollY;
+    const target = positionAt(place);
 
     // However the ship moves on (wheel, keys, the scroll bar), the scroll cue has done its job.
     if (cueShown && launchStart < 0 && target.f > LAUNCH.endsAt + 0.1) showCue(false);
@@ -356,18 +363,28 @@ export function startFlight(): () => void {
   root.toggleAttribute("data-flight-ready", true);
 
   // When the page's height changes (a rotated phone, a resized window), keep the
-  // scroll at the same place on the route.
+  // scroll, and any flight under way, at the same places on the route. By now the
+  // browser may have moved the scroll itself, so the last frame's place counts.
   let measuredHeight = document.body.scrollHeight;
-  const resize = new ResizeObserver(() => {
+  function keepPlace() {
     if (document.body.scrollHeight === measuredHeight) return;
-    const at = positionAt(window.scrollY).f;
+    const [at, from, to] = [place, tween?.from ?? 0, tween?.to ?? 0].map((y) => positionAt(y).f);
+    const scrollAt = (f: number) => scrollFor(Math.min(Math.floor(f), last), f - Math.min(Math.floor(f), last));
     measure();
     measuredHeight = document.body.scrollHeight;
-    const i = Math.min(Math.floor(at), last);
-    if (!tween && launchStart < 0) scrollTo(scrollFor(i, at - i));
-  });
+    if (tween) Object.assign(tween, { from: scrollAt(from), to: scrollAt(to) });
+    if (launchStart < 0) scrollTo(scrollAt(at));
+  }
+  // Before the next frame reads the scroll; the observer catches changes without a resize.
+  window.addEventListener("resize", keepPlace);
+  const resize = new ResizeObserver(keepPlace);
   resize.observe(document.body);
   const unsubscribeMotion = subscribeMotion(onMotion);
+  let stopLooking = startLooking();
+  const unsubscribeLayout = subscribeLayout(() => {
+    stopLooking();
+    stopLooking = startLooking();
+  });
   const inputs = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
   // Keys aren't passive: a key that skips the launch is kept from scrolling too.
   inputs.forEach((type) => window.addEventListener(type, onInput, { passive: type !== "keydown" }));
@@ -378,8 +395,11 @@ export function startFlight(): () => void {
 
   return () => {
     cancelAnimationFrame(frame);
+    window.removeEventListener("resize", keepPlace);
     resize.disconnect();
     unsubscribeMotion();
+    unsubscribeLayout();
+    stopLooking();
     inputs.forEach((type) => window.removeEventListener(type, onInput));
     document.removeEventListener("click", onClick);
     window.removeEventListener("popstate", onPopState);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
 import {
   type BufferGeometry,
   CanvasTexture,
@@ -31,13 +31,14 @@ import { getSpeed } from "../throttle";
 import { SPEEDS } from "../timing";
 import definition from "./definition.json";
 import { drawDestination, drawSpeed, type InstrumentReadout, SCREEN_SCALE } from "./instruments";
-import { type Area, consoleKeys, partArea, plateFace, plateMatrix, plateNames, type PartName } from "./layout";
+import { type Area, type ConsoleKind, consoleLayout, plateNames } from "./layout";
+import type { Seat } from "./seat";
 
 /**
- * The console in front of the pilot, drawn in code where definition.json puts
- * it: the main display, the course slider and the keys on the middle plate,
- * the speed screen and throttle on the left, and the star-map dial on the
- * right. The page's text and controls lie over it (surfaces.ts); this is the
+ * The console around the pilot, drawn in code from definition.json: the main
+ * display and the course slider on the middle plate, the speed screen and
+ * throttle on the left, the star-map dial on the right, and the keys. Where
+ * the plates stand is the seat's (seat.ts). The page's text and controls lie over it (surfaces.ts); this is the
  * hardware they work, and it moves as they are used.
  */
 
@@ -52,8 +53,8 @@ const PLATE_DEPTH = 0.03;
 /** The course knob and the throttle's lever: [width, height] on the plate. */
 const KNOB = [0.0125, 0.0165];
 const LEVER = [0.026, 0.0135];
-/** The throttle's slot, from the middle of its area: its labels take the rest. */
-const SLOT_X = -0.013;
+/** The throttle's slot, from the left of its area: its labels take the rest. */
+const SLOT_X = 0.015;
 
 const outline = <T extends Path>(path: T, { x, y, width, height }: Area, radius: number) => {
   const [l, r, b, t] = [x - width / 2, x + width / 2, y - height / 2, y + height / 2];
@@ -93,8 +94,7 @@ function wearTexture() {
   return texture;
 }
 
-function screen(name: PartName) {
-  const area = partArea(name);
+function screen(area: Area) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(area.width * definition.console.density) * SCREEN_SCALE;
   canvas.height = Math.round(area.height * definition.console.density) * SCREEN_SCALE;
@@ -105,7 +105,8 @@ function screen(name: PartName) {
   return { canvas, texture, mesh, drawn: "" };
 }
 
-function buildConsole() {
+function buildConsole(kind: ConsoleKind) {
+  const { face: plateFace, part, keys: consoleKeys } = consoleLayout(kind);
   const wear = wearTexture();
   const metal = (color: string, roughness: number, metalness: number) => new MeshStandardMaterial({ color, roughness, metalness, roughnessMap: wear, bumpMap: wear, bumpScale: 0.15 });
   const painted = metal("#23292b", 0.78, 0.35);
@@ -117,7 +118,7 @@ function buildConsole() {
   const plates = Object.fromEntries(
     plateNames.map((name) => {
       const group = new Group();
-      group.applyMatrix4(plateMatrix(name));
+      group.matrixAutoUpdate = false;
       root.add(group);
       return [name, group];
     }),
@@ -129,13 +130,13 @@ function buildConsole() {
   };
 
   // ---------- What is set into each plate ----------
-  const display = partArea("screen");
-  const course = partArea("course");
-  const speed = partArea("speed");
-  const throttle = partArea("throttle");
-  const dial = partArea("dial");
+  const display = part("screen");
+  const course = part("course");
+  const speed = part("speed");
+  const throttle = part("throttle");
+  const dial = part("dial");
   const courseSlot: Area = { ...course, height: 0.0042 };
-  const throttleSlot: Area = { x: throttle.x + SLOT_X, y: throttle.y, width: 0.0052, height: throttle.height - 0.016 };
+  const throttleSlot: Area = { x: throttle.x - throttle.width / 2 + SLOT_X, y: throttle.y, width: 0.0052, height: throttle.height - 0.016 };
   const round = (radius: number) => new Path().absarc(dial.x, dial.y, radius, 0, Math.PI * 2);
   const holes = {
     center: [outline(new Path(), display, 0.005), outline(new Path(), courseSlot, 0.002)],
@@ -165,8 +166,8 @@ function buildConsole() {
   add(plates.right, new CircleGeometry(dial.width / 2, 64).translate(dial.x, dial.y, -0.003), new MeshBasicMaterial({ color: "#050b0d", toneMapped: false }));
   add(plates.right, new TorusGeometry(dial.width / 2 + 0.0032, 0.0036, 14, 96).translate(dial.x, dial.y, 0.0008), trim);
 
-  const main = screen("screen");
-  const speedScreen = screen("speed");
+  const main = screen(display);
+  const speedScreen = screen(speed);
   plates.center.add(main.mesh);
   plates.left.add(speedScreen.mesh);
 
@@ -193,10 +194,10 @@ function buildConsole() {
     return mark.material as MeshStandardMaterial;
   });
 
-  const keys = consoleKeys.map(({ control, area }) => {
-    add(plates.center, slab(grown(area, 0.0012), 0.0038, 0.002, 0.0002, [], 0.0002), rubber);
+  const keys = consoleKeys.map(({ control, plate, area }) => {
+    add(plates[plate], slab(grown(area, 0.0012), 0.0038, 0.002, 0.0002, [], 0.0002), rubber);
     const material = new MeshStandardMaterial({ color: "#1b2123", roughness: 0.6, metalness: 0.2, emissive: new Color(palette.mint), emissiveIntensity: 0 });
-    const mesh = add(plates.center, slab({ ...area, width: area.width - 0.001, height: area.height - 0.001 }, 0.003, KEY_HEIGHT + 0.004, KEY_HEIGHT, [], 0.0012), material);
+    const mesh = add(plates[plate], slab({ ...area, width: area.width - 0.001, height: area.height - 0.001 }, 0.003, KEY_HEIGHT + 0.004, KEY_HEIGHT, [], 0.0012), material);
     return { control, mesh, material, glow: 0, travel: 0 };
   });
 
@@ -207,11 +208,17 @@ function buildConsole() {
       (object.material as MeshStandardMaterial).map?.dispose();
       (object.material as MeshStandardMaterial).dispose();
     });
-  return { root, main, speedScreen, knob, lever, marks, keys, along, throttle, wear, dispose };
+  return { root, plates, main, speedScreen, knob, lever, marks, keys, along, throttle, wear, dispose };
 }
 
-export function Console({ readout }: { readout: () => InstrumentReadout }) {
-  const parts = useMemo(() => buildConsole(), []);
+export function Console({ kind, seat, readout }: { kind: ConsoleKind; seat: Seat; readout: () => InstrumentReadout }) {
+  const parts = useMemo(() => buildConsole(kind), [kind]);
+  useLayoutEffect(() => {
+    for (const name of plateNames) {
+      parts.plates[name].matrix.copy(seat.plates[name]);
+      parts.plates[name].matrixWorldNeedsUpdate = true;
+    }
+  }, [parts, seat]);
   useDispose(parts, parts.wear);
   const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue("--font-text").trim() || "sans-serif", []);
   const drawing = useMemo(() => ({ due: 0 }), []);

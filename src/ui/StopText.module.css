@@ -258,76 +258,99 @@
   font-size: 15px;
 }
 
-/* ---------- Phones: on the ship screen. ---------- */
+/* ---------- Phones: laid out on the main display, 360 by 262. ---------- */
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .card {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(32px, auto) 1fr auto;
   width: 100%;
+  height: 100%;
+  font-size: 17px;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .status {
+  grid-column: 1 / -1;
+  align-items: center;
+  padding: 4px 14px;
+  background: rgb(255 255 255 / 0.04);
+  border-bottom: 1px solid rgb(255 255 255 / 0.09);
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .status p {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .text {
+  align-self: center;
+  padding: 0 14px;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .heading {
-  font-size: clamp(1.5rem, 7vw, 2.1rem);
-  margin: 0.35rem 0 0.35rem;
+  font-size: 27px;
+  margin: 0 0 5px;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .text p {
-  font-size: 1rem;
-  line-height: 1.4;
+  line-height: 1.3;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .actions {
-  gap: 10px;
-  margin-top: 0.85rem;
+  gap: 8px;
+  margin: 0;
+  padding: 0 14px 14px;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .actions > * {
   flex: 1 1 auto;
+  padding: 0 10px;
 }
 
+/* A project: its screenshot beside its text, with its actions under both. */
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .project {
-  display: grid;
-  grid-template-columns: 1fr clamp(104px, 32vw, 150px);
-  column-gap: 14px;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .project :is(.status, .actions) {
-  grid-column: 1 / -1;
+  grid-template-columns: 1fr 128px;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .project > .preview {
   grid-area: 2 / 2;
   align-self: center;
-  margin: 0.5rem 0 0;
+  margin: 0 14px 0 0;
+  aspect-ratio: 1;
 }
 
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .project > .text {
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .preview img {
+  object-position: left top;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .project .text {
   grid-area: 2 / 1;
+  padding-right: 12px;
 }
 
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .project .actions {
+  grid-column: 1 / -1;
+}
+
+/* A planet: its name, and a place to land for each project under it. */
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .landings {
   flex-wrap: nowrap;
   gap: 10px;
-  margin-top: 0.85rem;
+  margin: 0;
+  padding: 0 14px 14px;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .landings li {
-  max-width: none;
   flex: 1 1 0;
-}
-
-:global(html[data-flight="on"]:not([data-layout="desktop"])) .landing {
-  flex-direction: row;
-  align-items: stretch;
-  min-height: 60px;
+  max-width: none;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .landing .preview {
-  flex: 0 0 34%;
+  flex: none;
+  height: 62px;
   aspect-ratio: auto;
 }
 
 :global(html[data-flight="on"]:not([data-layout="desktop"])) .landingText {
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  padding: 6px 10px;
-  font-size: 0.95rem;
+  padding: 5px 10px 7px;
+  font-size: 15px;
 }

@@ -26,12 +26,12 @@ export function ogCard({ scene, eyebrow, title, subtitle }: { scene: string; eye
             width: 1200,
             height: 630,
             display: "flex",
-            backgroundImage: "linear-gradient(90deg, rgba(2,4,8,0.88) 0%, rgba(2,4,8,0.66) 40%, rgba(2,4,8,0) 62%)",
+            backgroundImage: "linear-gradient(90deg, rgba(2,4,8,0.88) 0%, rgba(2,4,8,0.84) 38%, rgba(2,4,8,0) 52%)",
           }}
         />
-        <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 72px", maxWidth: 760, textShadow: "0 2px 14px rgba(0,0,0,0.95)" }}>
-          <div style={{ fontSize: 24, letterSpacing: 5, textTransform: "uppercase", color: "#9ce8dd" }}>{eyebrow}</div>
-          <div style={{ fontSize: 72, fontWeight: 600, lineHeight: 1.05, marginTop: 18 }}>{title}</div>
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 0 0 64px", width: 590, textShadow: "0 2px 14px rgba(0,0,0,0.95)" }}>
+          <div style={{ fontSize: 22, letterSpacing: 4, textTransform: "uppercase", color: "#9ce8dd" }}>{eyebrow}</div>
+          <div style={{ fontSize: 64, fontWeight: 600, lineHeight: 1.05, marginTop: 18 }}>{title}</div>
           <div style={{ fontSize: 28, color: "#c9d6e2", marginTop: 22, lineHeight: 1.4 }}>{subtitle}</div>
         </div>
       </div>

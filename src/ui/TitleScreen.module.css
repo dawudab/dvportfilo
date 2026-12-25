@@ -45,7 +45,7 @@
   transition: transform 300ms ease;
 }
 
-:global(html[data-flight="on"][data-layout="desktop"]) .block {
+:global(html[data-flight="on"]) .block {
   align-self: center;
 }
 
@@ -56,4 +56,17 @@
 
 :global(html[data-flight="on"][data-layout="desktop"]) .founder {
   font-size: 18px;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .heading {
+  font-size: 38px;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .founder {
+  margin: 8px 0 16px;
+  font-size: 17px;
+}
+
+:global(html[data-flight="on"]:not([data-layout="desktop"])) .systems {
+  margin-top: 14px;
 }

@@ -8,8 +8,8 @@ import styles from "./Course.module.css";
 /**
  * The course slider: the whole journey on one rail, with a mark for each stop.
  * It rides along with the ship; drag it, tap the rail or use the arrow keys,
- * and the ship flies to the stop it is left at. On desktop the knob and marks
- * are the console's own (Console.tsx) and this is what the pointer meets.
+ * and the ship flies to the stop it is left at. The knob and marks are the
+ * console's own (Console.tsx); this is what the pointer meets.
  */
 export function Course() {
   const stops = journey();
@@ -54,12 +54,6 @@ export function Course() {
 
   return (
     <div ref={root} className={styles.course} data-surface="course" data-flight-only>
-      <span className={styles.rail} aria-hidden="true">
-        {stops.map((s) => (
-          <span key={s.key} className={styles.mark} data-scene={s.scene} style={{ background: s.color }} />
-        ))}
-        <span className={styles.knob} />
-      </span>
       <input ref={input} type="range" min={0} max={last} step={1} defaultValue={0} aria-label="Course" aria-valuetext={stops[stop].label} />
       <output className={styles.name} aria-hidden="true" data-show={held || undefined}>
         {stops[stop].label}

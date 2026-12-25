@@ -173,6 +173,7 @@ export const partnerships: World = {
   },
   Surface: PartnershipsSurface,
   exposure: 0.85,
+  veil: SKY.horizon,
   sun: SKY.sun,
   hoverViews: [{ position: [0, 27, 0], lookAt: inWorld(TOWER.x, 14, TOWER.z).toArray() }],
   entryPath: [

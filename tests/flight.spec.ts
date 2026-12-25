@@ -27,15 +27,15 @@ async function flightReady(page: Page) {
   await expect(page.locator("html")).toHaveAttribute("data-flight-ready", "");
 }
 
-/**
- * A control that phones keep in the Menu page (About, Motion, Sound, Credits).
- * On desktop it is a key on the dashboard; on a phone Menu opens first.
- */
-async function menuControl(page: Page, isMobile: boolean, name: RegExp | string) {
-  if (!isMobile) return page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name });
-  await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Menu" }).click();
-  return page.getByRole("navigation", { name: "Menu" }).getByRole("button", { name });
+/** On phones, turns the pilot to a side of the console. On desktop all of it is in view. */
+async function look(page: Page, isMobile: boolean, side: "left" | "right") {
+  if (!isMobile) return;
+  await page.getByRole("button", { name: `Look ${side}:` }).click();
+  await expect(page.locator("[data-facing]")).toHaveAttribute("data-facing", side);
 }
+
+/** A key on the console. */
+const consoleKey = (page: Page, name: RegExp | string) => page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name });
 
 /** The opacity the flight gives a stop's text. */
 function textOpacity(page: Page, key: string) {
@@ -45,6 +45,15 @@ function textOpacity(page: Page, key: string) {
 /** Scrolls to a stop's dwell and waits for the flight to settle there. */
 /** Flying the whole route passes every world, and software rendering compiles each one's shaders on the way. */
 const ACROSS = { timeout: 15000 };
+
+/** One finger drawn across the screen. */
+async function swipe(page: Page, [x0, y0]: number[], [x1, y1]: number[]) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: { x: number; y: number }[]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await touch("touchStart", [{ x: x0, y: y0 }]);
+  for (let i = 1; i <= 10; i++) await touch("touchMove", [{ x: x0 + ((x1 - x0) * i) / 10, y: y0 + ((y1 - y0) * i) / 10 }]);
+  await touch("touchEnd", []);
+}
 
 async function scrollToStop(page: Page, key: string) {
   await page.locator(`#${key}`).evaluate((el) => window.scrollTo(0, (el as HTMLElement).offsetTop + 20));
@@ -214,7 +223,8 @@ test.describe("The flight", () => {
     const key = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: /^Sound/, includeHidden: true });
     await expect(key).toHaveAttribute("aria-pressed", "false");
     expect(await made()).toBe(0);
-    const sound = await menuControl(page, isMobile, /^Sound/);
+    const sound = consoleKey(page, /^Sound/);
+    await look(page, isMobile, "left");
     await sound.click();
     await expect(sound).toHaveAttribute("aria-pressed", "true");
     expect(await made()).toBe(1);
@@ -226,7 +236,6 @@ test.describe("The flight", () => {
   test("Contact opens on the main screen, takes focus, and Escape hands it back", async ({ page }) => {
     await page.goto("/");
     await flightReady(page);
-    // On phones the open page covers the bar.
     const key = page.getByRole("navigation", { name: "Cockpit", includeHidden: true }).getByRole("button", { name: "Contact", includeHidden: true });
     await key.click();
     await expect(key).toHaveAttribute("aria-expanded", "true");
@@ -243,7 +252,7 @@ test.describe("The flight", () => {
   });
 
   test("pressing a page's key again closes it, and so does flying on", async ({ page, isMobile }) => {
-    test.skip(isMobile, "On phones the page covers the bar; Close and Back close it (tested below)");
+    test.skip(isMobile, "Phones have no wheel; Close and Back are tested below");
     await launched(page);
     await page.goto("/client-systems/");
     await flightReady(page);
@@ -260,7 +269,7 @@ test.describe("The flight", () => {
   });
 
   test("Details opens over the stop's card on the main display, and leans in", async ({ page, isMobile }) => {
-    test.skip(isMobile, "Phones: see the Details sheet test");
+    test.skip(isMobile, "Phones: see the display test");
     await launched(page);
     await page.goto(MPK_PATH);
     await flightReady(page);
@@ -282,7 +291,7 @@ test.describe("The flight", () => {
   });
 
   test("the keys sit on the dashboard, below the window, in their order", async ({ page, isMobile }) => {
-    test.skip(isMobile, "Phones: see the bar tests");
+    test.skip(isMobile, "Phones: see the console tests");
     await page.goto("/");
     await flightReady(page);
     const items = page.getByRole("navigation", { name: "Cockpit" }).getByRole("listitem");
@@ -325,10 +334,9 @@ test.describe("The flight", () => {
     await expect.poll(() => textOpacity(page, "derrick"), ACROSS).toBeGreaterThan(0.9);
   });
 
-  test("the throttle starts at Cruise, and the choice is remembered", async ({ page, isMobile }) => {
+  test("the throttle starts at Cruise, and the choice is remembered", async ({ page }) => {
     await page.goto("/about/");
     await flightReady(page);
-    if (isMobile) await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Menu" }).click();
     const throttle = page.getByRole("slider", { name: "Flight speed" });
     await expect(throttle).toHaveAttribute("aria-valuetext", "Cruise");
     await throttle.focus();
@@ -336,7 +344,6 @@ test.describe("The flight", () => {
     await expect(throttle).toHaveAttribute("aria-valuetext", "Fast");
     await page.reload();
     await flightReady(page);
-    if (isMobile) await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Menu" }).click();
     await expect(throttle).toHaveAttribute("aria-valuetext", "Fast");
   });
 
@@ -344,64 +351,152 @@ test.describe("The flight", () => {
     await launched(page);
     await page.goto("/about/");
     await flightReady(page);
-    if (isMobile) await page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Star map" }).click();
-    const stop = page.locator(`[data-dial] a[data-fly="${MPK.slug}"]`).filter({ visible: true });
+    await look(page, isMobile, "right");
+    const stop = page.locator(`[data-surface=dial] a[data-fly="${MPK.slug}"]`);
     await stop.click();
     await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
   });
 
-  test("phones: a bar of four keys, each 44px or more, with labels 12px or more", async ({ page, isMobile }) => {
-    test.skip(!isMobile, "Desktop keys sit on the dashboard");
+  test("phones: each part of the console shows its own keys, 44px or more, with labels 12px or more", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop shows every key at once");
     await launched(page);
     await page.goto("/client-systems/");
     await flightReady(page);
-    const items = page.getByRole("navigation", { name: "Cockpit" }).getByRole("listitem").filter({ visible: true });
-    await expect(items).toHaveText([/Home/i, /Star map/i, /Contact/i, /Menu/i]);
-    const sizes = await items.evaluateAll((all) =>
-      all.map((li) => {
-        const r = li.getBoundingClientRect();
-        return { w: r.width, h: r.height, bottom: r.bottom, font: parseFloat(getComputedStyle(li.querySelector("a, button")!).fontSize) };
-      }),
-    );
-    for (const k of sizes) {
-      expect(Math.min(k.w, k.h)).toBeGreaterThanOrEqual(44);
-      expect(k.font).toBeGreaterThanOrEqual(12);
-      expect(k.bottom).toBeLessThanOrEqual(844 + 1);
-    }
+    const inView = async () => {
+      const keys = await page.getByRole("navigation", { name: "Cockpit" }).getByRole("listitem").evaluateAll((all) =>
+        all.map((li) => {
+          const r = li.getBoundingClientRect();
+          return { name: li.textContent!, left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height, font: parseFloat(getComputedStyle(li.querySelector("a, button")!).fontSize) };
+        }),
+      );
+      return keys.filter((k) => k.w > 0 && k.left >= 0 && k.right <= 390 && k.top >= 0 && k.bottom <= 844);
+    };
+    const shows = async (names: RegExp[]) => {
+      await expect.poll(async () => (await inView()).length, ACROSS).toBe(names.length);
+      for (const [i, k] of (await inView()).entries()) {
+        expect(k.name).toMatch(names[i]);
+        expect(Math.min(k.w, k.h), k.name).toBeGreaterThanOrEqual(44);
+        expect(k.font, k.name).toBeGreaterThanOrEqual(12);
+      }
+    };
+    await shows([/Home/, /Star map/, /Contact/]);
+    await look(page, isMobile, "left");
+    await shows([/^Motion/, /^Sound/]);
+    await page.getByRole("button", { name: "Look right:" }).click();
+    await look(page, isMobile, "right");
+    await shows([/About/, /Credits/]);
   });
 
-  test("phones: Menu holds the other controls; Close and Back each close it without moving the ship", async ({ page, isMobile }) => {
-    test.skip(!isMobile, "Desktop has no Menu key");
+  test("phones: a sideways swipe looks around, and an upward one flies", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop shows the whole console");
     await launched(page);
     await page.goto(MPK_PATH);
     await flightReady(page);
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
+    const facing = page.locator("[data-facing]");
+    const y = () => page.evaluate(() => scrollY);
+    const before = await y();
+    await swipe(page, [300, 200], [90, 206]);
+    await expect(facing).toHaveAttribute("data-facing", "right");
+    await swipe(page, [90, 120], [300, 126]);
+    await expect(facing).toHaveAttribute("data-facing", "center");
+    await swipe(page, [90, 120], [300, 126]);
+    await expect(facing).toHaveAttribute("data-facing", "left");
+    expect(await y()).toBe(before);
+    await swipe(page, [200, 300], [206, 120]);
+    await expect.poll(y).toBeGreaterThan(before);
+  });
+
+  test("phones: turning the phone looks around, a small shake does not, and Motion off stops it", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop shows the whole console");
+    await launched(page);
+    await page.goto(MPK_PATH);
+    await flightReady(page);
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
+    const cdp = await page.context().newCDPSession(page);
+    const hold = (alpha: number, beta = 50) => cdp.send("DeviceOrientation.setDeviceOrientationOverride", { alpha, beta, gamma: 0 });
+    const facing = page.locator("[data-facing]");
+    const card = () => page.locator(`#${MPK.slug} [data-card]`).evaluate((el) => el.getBoundingClientRect().left);
+    await hold(100);
+    await page.waitForTimeout(500);
+    const still = await card();
+    await hold(103, 52);
+    await page.waitForTimeout(500);
+    expect(Math.abs((await card()) - still)).toBeLessThan(12);
+    // To the left, and back.
+    await hold(130);
+    await expect(facing).toHaveAttribute("data-facing", "left");
+    await hold(100);
+    await expect(facing).toHaveAttribute("data-facing", "center");
+    await page.getByRole("button", { name: "Look left:" }).click();
+    await expect(facing).toHaveAttribute("data-facing", "left");
+    await consoleKey(page, /^Motion/).click();
+    await page.getByRole("button", { name: "Look right:" }).click();
+    await expect(facing).toHaveAttribute("data-facing", "center");
+    await hold(160);
+    await page.waitForTimeout(500);
+    await expect(facing).toHaveAttribute("data-facing", "center");
+  });
+
+  test("phones: turning the phone sideways and back keeps the ship at its stop, or on its way", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Phones turn");
+    await launched(page);
+    await page.goto(MPK_PATH);
+    await flightReady(page);
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
+    for (const [width, height, layout] of [[844, 390, "sideways"], [390, 844, "upright"]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator("html")).toHaveAttribute("data-layout", layout);
+      await page.waitForTimeout(600);
+      expect(await textOpacity(page, MPK.slug)).toBe(1);
+      await expect(page).toHaveURL(new RegExp(`${MPK_PATH}$`));
+    }
+    // Turned mid-flight, it still arrives.
+    await look(page, isMobile, "right");
+    await page.locator('[data-surface=dial] a[data-fly="derrick"]').click();
+    await page.waitForTimeout(500);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => textOpacity(page, "derrick"), ACROSS).toBeGreaterThan(0.9);
+    await expect(page).toHaveURL(/\/about\/$/);
+  });
+
+  test("phones: a page opens on the display; Close and Back each close it without moving the ship", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop: see the key tests");
+    await launched(page);
+    await page.goto(MPK_PATH);
+    await flightReady(page);
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
     const y = await page.evaluate(() => scrollY);
-    const key = page.getByRole("navigation", { name: "Cockpit" }).getByRole("button", { name: "Menu" });
-    const menu = page.getByRole("navigation", { name: "Menu" });
+    const key = consoleKey(page, "Star map");
+    const map = page.getByRole("navigation", { name: "Star map" });
     await key.click();
-    await expect(menu).toBeFocused();
-    for (const name of [/About Derrick/, /^Motion/, /^Sound/, /Credits/]) await expect(menu.getByRole(/About/.test(String(name)) ? "link" : "button", { name })).toBeVisible();
+    await expect(map).toBeFocused();
+    // On the console's display: the window above and the keys below stay in view.
+    const box = (await page.locator("[data-page]").filter({ has: map }).boundingBox())!;
+    expect(box.y).toBeGreaterThan(844 * 0.35);
+    expect(box.y + box.height).toBeLessThan((await key.boundingBox())!.y);
     await page.getByRole("button", { name: "Close" }).click();
-    await expect(menu).toBeHidden();
+    await expect(map).toBeHidden();
     await expect(key).toBeFocused();
     await key.click();
-    await expect(menu).toBeVisible();
+    await expect(map).toBeVisible();
     await page.goBack();
-    await expect(menu).toBeHidden();
+    await expect(map).toBeHidden();
     expect(new URL(page.url()).pathname).toBe(MPK_PATH.split("#")[0]);
     expect(await page.evaluate(() => scrollY)).toBe(y);
   });
 
-  test("phones: Details opens the whole story as a sheet", async ({ page, isMobile }) => {
-    test.skip(!isMobile, "Desktop: see the main screen test");
+  test("phones: Details puts the whole story on the display", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop: see the main display test");
     await launched(page);
     await page.goto(MPK_PATH);
     await flightReady(page);
+    await expect.poll(() => textOpacity(page, MPK.slug), ACROSS).toBeGreaterThan(0.9);
     const details = page.locator(`#details-${MPK.slug}`);
     await expect(details).toBeHidden();
     await page.locator(`#${MPK.slug}`).getByRole("button", { name: "Details" }).click();
     await expect(details).toBeFocused();
-    // Everything is on the one sheet, read by scrolling it.
+    // Read by scrolling the display.
     await expect(details.getByText(MPK.problem!)).toBeVisible();
     await details.getByRole("link", { name: /Visit the live site/ }).scrollIntoViewIfNeeded();
     await expect(details.getByRole("link", { name: /Visit the live site/ })).toBeInViewport();
@@ -411,31 +506,39 @@ test.describe("The flight", () => {
 
   for (const [name, viewport] of [
     ["upright 360×640", { width: 360, height: 640 }],
+    ["upright in Safari 390×664", { width: 390, height: 664 }],
     ["upright 430×932", { width: 430, height: 932 }],
     ["upright tablet 768×1024", { width: 768, height: 1024 }],
     ["sideways 844×390", { width: 844, height: 390 }],
   ] as const) {
-    test(`phones, ${name}: the stop's text fits the ship screen, clear of the view and the bar`, async ({ page, isMobile }) => {
+    test(`phones, ${name}: every stop's text fits the display, and the console fits the screen`, async ({ page, isMobile }) => {
       test.skip(!isMobile, "Phone layouts");
+      test.setTimeout(90000);
       await page.setViewportSize(viewport);
       await launched(page);
-      for (const key of ["client-systems", MPK.slug, "tools-products", "derrick"]) {
-        await page.goto(STOPS.find((s) => s.key === key)!.href);
+      for (const { key, href } of STOPS) {
+        await page.goto(href);
         await flightReady(page);
         await expect.poll(() => textOpacity(page, key), ACROSS).toBeGreaterThan(0.9);
-        const box = await page.locator(`#${key} [data-card]`).evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          return { ...r.toJSON(), scroll: el.scrollHeight - el.clientHeight };
+        const contact = page.locator("[data-surface=key-contact]");
+        await expect.poll(() => contact.evaluate((n) => n.getBoundingClientRect().height), ACROSS).toBeGreaterThan(0);
+        const keys = await contact.evaluate((n) => n.getBoundingClientRect().toJSON());
+        expect(keys.right, key).toBeLessThanOrEqual(viewport.width);
+        expect(keys.bottom, key).toBeLessThanOrEqual(viewport.height);
+        const card = await page.locator(`#${key} [data-card]`).evaluate((el) => {
+          const texts = [...el.querySelectorAll<HTMLElement>("h1, h2, p, a, button")].filter((e) => e.getClientRects().length);
+          // In the card's own flat pixels, before the console's lean.
+          return {
+            ...el.getBoundingClientRect().toJSON(),
+            over: Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth),
+            clipped: texts.filter((e) => getComputedStyle(e).overflow === "hidden" && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+          };
         });
-        const view = await page.locator("canvas").evaluate((c) => c.getBoundingClientRect().toJSON());
-        const bar = await page.getByRole("navigation", { name: "Cockpit" }).evaluate((n) => n.getBoundingClientRect().toJSON());
-        // Upright the text sits under the view; sideways, beside it.
-        if (viewport.width < viewport.height) expect(box.top, key).toBeGreaterThanOrEqual(view.bottom - 1);
-        else expect(box.left, key).toBeGreaterThanOrEqual(view.right - 1);
-        expect(box.bottom, key).toBeLessThanOrEqual(bar.top + 1);
-        expect(box.scroll, `${key} needs no scrolling`).toBeLessThanOrEqual(1);
-        const body = await page.locator(`#${key} [data-card] p`).last().evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
-        expect(body).toBeGreaterThanOrEqual(16);
+        expect(card.over, `${key} needs no scrolling`).toBeLessThanOrEqual(1);
+        expect(card.clipped, `${key} shows its text in full`).toEqual([]);
+        expect(card.left, key).toBeGreaterThanOrEqual(0);
+        expect(card.right, key).toBeLessThanOrEqual(viewport.width);
+        expect(card.bottom, `${key} clear of the keys`).toBeLessThanOrEqual(keys.top + 1);
       }
     });
   }
@@ -532,7 +635,8 @@ test.describe("Motion off", () => {
   test("the Motion control switches it and the choice is remembered", async ({ page, isMobile }) => {
     await page.goto("/");
     await flightReady(page);
-    await (await menuControl(page, isMobile, /^Motion/)).click();
+    await look(page, isMobile, "left");
+    await consoleKey(page, /^Motion/).click();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "off");

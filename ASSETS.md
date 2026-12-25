@@ -154,7 +154,7 @@ Measured by `tests/budgets.spec.ts`. Budgets: 5 MB (phone) and 8 MB (computer) b
 
 | | Phone | Computer |
 | --- | --- | --- |
-| Before the journey starts | 4.42 MB | 2.20 MB |
+| Before the journey starts | 4.57 MB | 5.44 MB |
 | Client Systems | 0.57 MB | 1.37 MB |
 | Tools & Products | 0.51 MB | 1.71 MB |
 | Creative & Games | 1.45 MB | 4.20 MB |

@@ -2,9 +2,9 @@
   "$comment": "The cockpit's one description, read by scripts/build-cockpit.mjs and the site. Meters. 'eye' and 'dashboard' are in the built model's space, where the pilot looks down +z. Everything else is in the pilot's: from the eye, x right, y up, -z ahead.",
   "eye": [0, 3.12, -1.7],
   "seat": {
-    "$comment": "How the pilot sits, in radians. 'cockpit': how far the cockpit is raised in the view, which brings the dash up. 'gaze': how far the pilot looks down from the line of flight, which puts the horizon above the middle of the view. Phones show only the canopy, 'lift' meters higher, so its front bar is an edge at the foot of the view.",
-    "desktop": { "cockpit": 0.13, "gaze": 0.08, "lift": 0 },
-    "phone": { "cockpit": 0.05, "gaze": 0, "lift": 0.4 }
+    "$comment": "How the pilot sits on desktop, in radians. 'cockpit': how far the cockpit is raised in the view, which brings the dash up. 'gaze': how far the pilot looks down from the line of flight, which puts the horizon above the middle of the view. On phones both follow from the screen's shape (seat.ts).",
+    "cockpit": 0.13,
+    "gaze": 0.08
   },
   "lean": {
     "$comment": "Opening a page on desktop leans the pilot toward the main display: the head tilts down by 'pitch' (radians) and moves by 'move'.",
@@ -17,26 +17,35 @@
     "sourceEye": [0.18, 1.66, -0.2]
   },
   "console": {
-    "$comment": "The controls in front of the pilot, drawn by Console.tsx. Each plate stands at 'at', tilted back by 'tilt' and turned toward the pilot by 'yaw' (radians), and 'face' is its outline. A face, and everything set in a plate, is a rectangle on it: [center x, center y, width, height]. Page text and controls are laid out on the same rectangles (surfaces.ts), at 'density' CSS pixels to the meter.",
+    "$comment": "The controls in front of the pilot, drawn by Console.tsx: one arrangement for desktop and one for phones, where the side plates are reached by looking around. 'face' is a plate's outline; a face, and everything set in a plate, is a rectangle on it: [center x, center y, width, height]. Page text and controls are laid out on the same rectangles (surfaces.ts), at 'density' CSS pixels to the meter. Each plate's 'keys' are its row of controls (ui/controls.ts), left to right. On desktop a plate stands at 'at', tilted back by 'tilt' and turned toward the pilot by 'yaw' (radians); on phones seat.ts stands the plates to fit the screen.",
     "density": 1740,
-    "plates": {
-      "center": { "at": [0, -0.149, -0.328], "tilt": 0.2, "yaw": 0, "face": [0, -0.022, 0.4, 0.206] },
-      "left": { "at": [-0.262, -0.155, -0.315], "tilt": 0.22, "yaw": 0.42, "face": [0, 0, 0.135, 0.146] },
-      "right": { "at": [0.262, -0.155, -0.315], "tilt": 0.22, "yaw": -0.42, "face": [0, 0, 0.135, 0.146] }
+    "desktop": {
+      "plates": {
+        "center": { "at": [0, -0.149, -0.328], "tilt": 0.2, "yaw": 0, "face": [0, -0.022, 0.4, 0.206], "keys": { "y": -0.1085, "size": [0.0525, 0.0195], "gap": 0.0026 } },
+        "left": { "at": [-0.262, -0.155, -0.315], "tilt": 0.22, "yaw": 0.42, "face": [0, 0, 0.135, 0.146] },
+        "right": { "at": [0.262, -0.155, -0.315], "tilt": 0.22, "yaw": -0.42, "face": [0, 0, 0.135, 0.146] }
+      },
+      "parts": {
+        "screen": { "plate": "center", "area": [0, 0, 0.368, 0.142] },
+        "course": { "plate": "center", "area": [0, -0.0845, 0.368, 0.014] },
+        "speed": { "plate": "left", "area": [-0.0315, 0, 0.052, 0.114] },
+        "throttle": { "plate": "left", "area": [0.032, 0, 0.056, 0.122] },
+        "dial": { "plate": "right", "area": [0, 0, 0.114, 0.114] }
+      }
     },
-    "parts": {
-      "screen": { "plate": "center", "area": [0, 0, 0.368, 0.142] },
-      "course": { "plate": "center", "area": [0, -0.0845, 0.368, 0.014] },
-      "speed": { "plate": "left", "area": [-0.0315, 0, 0.052, 0.114] },
-      "throttle": { "plate": "left", "area": [0.032, 0, 0.056, 0.122] },
-      "dial": { "plate": "right", "area": [0, 0, 0.114, 0.114] }
-    },
-    "keys": {
-      "$comment": "One key for each control in ui/controls.ts, in its order, left to right across the plate.",
-      "plate": "center",
-      "y": -0.1085,
-      "size": [0.0525, 0.0195],
-      "gap": 0.0026
+    "phone": {
+      "plates": {
+        "center": { "face": [0, 0, 0.2241, 0.2207], "keys": { "y": -0.0908, "size": [0.0655, 0.0253], "gap": 0.0046 } },
+        "left": { "face": [0, 0, 0.1897, 0.1724], "keys": { "y": -0.0655, "size": [0.082, 0.0253], "gap": 0.006 } },
+        "right": { "face": [0, 0, 0.1897, 0.1724], "keys": { "y": -0.0655, "size": [0.082, 0.0253], "gap": 0.006 } }
+      },
+      "parts": {
+        "screen": { "plate": "center", "area": [0, 0.027, 0.2069, 0.1506] },
+        "course": { "plate": "center", "area": [0, -0.0609, 0.2069, 0.0172] },
+        "speed": { "plate": "left", "area": [-0.0463, 0.0184, 0.0713, 0.1195] },
+        "throttle": { "plate": "left", "area": [0.0434, 0.0184, 0.0862, 0.1195] },
+        "dial": { "plate": "right", "area": [0, 0.0161, 0.1218, 0.1218] }
+      }
     }
   }
 }

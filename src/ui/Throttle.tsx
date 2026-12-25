@@ -6,15 +6,13 @@ import { SPEEDS } from "@/flight/timing";
 import styles from "./Throttle.module.css";
 
 /**
- * The throttle: how fast the ship flies. On desktop it lies over the console's
- * lever (Console.tsx), with the settings' names beside it; on phones it is a
- * slider in the Menu page.
+ * The throttle: how fast the ship flies. It lies over the console's lever
+ * (Console.tsx), with the settings' names beside it.
  */
-export function Throttle({ onConsole }: { onConsole?: boolean }) {
+export function Throttle() {
   const speed = useSyncExternalStore(subscribeSpeed, getSpeed, () => CRUISE);
   return (
-    <div className={styles.throttle} data-surface={onConsole ? "throttle" : undefined} data-flight-only>
-      {!onConsole && <p>Flight speed</p>}
+    <div className={styles.throttle} data-surface="throttle" data-flight-only>
       <input
         type="range"
         min={0}
@@ -24,7 +22,7 @@ export function Throttle({ onConsole }: { onConsole?: boolean }) {
         onChange={(e) => setSpeed(Number(e.target.value))}
         aria-label="Flight speed"
         aria-valuetext={SPEEDS[speed].label}
-        aria-orientation={onConsole ? "vertical" : "horizontal"}
+        aria-orientation="vertical"
       />
       <ul className={styles.names} aria-hidden="true">
         {SPEEDS.map(({ label }, i) => (

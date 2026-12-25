@@ -1,0 +1,73 @@
+.look {
+  display: none;
+}
+
+/* Over the window's lower corners; beside the plate faced, once turned. */
+:global(html[data-flight-ready]:not([data-layout="desktop"])) .look {
+  display: block;
+}
+
+.button {
+  position: fixed;
+  z-index: 6;
+  top: calc(var(--window-h) - 54px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--glass-text);
+  background: rgb(5 8 10 / 0.62);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  cursor: pointer;
+}
+
+.button::before,
+.button::after {
+  width: 8px;
+  height: 8px;
+  border: solid var(--mint);
+  border-width: 0 0 2px 2px;
+}
+
+.button[data-side="left"] {
+  left: 0;
+  padding-left: calc(12px + env(safe-area-inset-left));
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+}
+
+.button[data-side="left"]::before {
+  content: "";
+  transform: rotate(45deg);
+}
+
+.button[data-side="right"] {
+  left: var(--window-w);
+  translate: -100%;
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+}
+
+.button[data-side="right"]::after {
+  content: "";
+  transform: rotate(-135deg);
+}
+
+/* Turned to a side plate: at the screen's foot, clear of it. */
+.look:not([data-facing="center"]) .button {
+  top: calc(100svh - 64px - env(safe-area-inset-bottom));
+}
+
+.look:not([data-facing="center"]) .button[data-side="right"] {
+  left: 100vw;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}

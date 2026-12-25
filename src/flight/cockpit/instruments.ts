@@ -47,7 +47,8 @@ export function drawDestination(canvas: HTMLCanvasElement, r: InstrumentReadout,
     ctx.font = `600 15px ${font}`;
     ctx.fillText(place, w / 2, h * 0.32);
     ctx.fillStyle = INK;
-    ctx.font = `750 44px ${font}`;
+    // As large as fits: 44px across the desktop display.
+    ctx.font = `750 ${Math.min(44, w * 0.088)}px ${font}`;
     ctx.fillText(name, w / 2, h * 0.53);
     if (!detail) return;
     ctx.fillStyle = SOFT;

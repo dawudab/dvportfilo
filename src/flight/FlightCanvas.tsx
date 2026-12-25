@@ -5,17 +5,20 @@ import { Canvas, createPortal, useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { EffectPass, ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type DirectionalLight, type Group, type PerspectiveCamera, Vector3 } from "three";
+import { Color, type DirectionalLight, type Group, type PerspectiveCamera, Vector3 } from "three";
 import { journey } from "@/content/journey";
-import { getLayout, subscribeLayout, usesDashboard } from "@/ui/layout";
+import { getLayout, subscribeLayout } from "@/ui/layout";
 import { projectsIn } from "@/content/projects";
 import type { CategoryId } from "@/content/types";
 import { Cockpit, type CockpitMotion } from "./cockpit/Cockpit";
 import definition from "./cockpit/definition.json";
 import { Hologram } from "./cockpit/Hologram";
+import { consoleFor } from "./cockpit/layout";
 import { computeReadout } from "./cockpit/readout";
+import { seatFor } from "./cockpit/seat";
 import { WindowEffects, type WindowState } from "./cockpit/WindowEffects";
 import { BLACK_HOLE_POSITION, SUN_POSITION, planetPosition, sunCloseness, towardSun } from "./layout";
+import { lookNow } from "./look";
 import { setFlightMode } from "./mode";
 import { palette } from "./palette";
 import { setLoadProgress } from "./progress";
@@ -129,14 +132,6 @@ function LoadReporter() {
 /** The picture's exposure in space: planets in full sun, and the sun itself, without washing out. */
 const SPACE_EXPOSURE = 0.85;
 
-/** The view's height, in degrees: 70, and more on narrower screens, so the whole console (desktop) or the canopy (phones) still fits across. */
-function fovFor(aspect: number, dashboard: boolean) {
-  if (dashboard) return Math.min(92, Math.max(70, (Math.atan(CONSOLE_REACH / aspect) * 360) / Math.PI));
-  return aspect >= 1 ? 70 : Math.min(86, 70 + (1 - aspect) * 30);
-}
-/** How far the console reaches to each side, as a share of its distance. */
-const CONSOLE_REACH = 1.12;
-
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -144,7 +139,7 @@ const smooth = (a: number, b: number, x: number) => {
 const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Moving a mouse looks around a little. On touch screens a swipe only flies, so the view never turns under a thumb. */
+/** Moving a mouse looks around a little. Phones look around with look.ts. */
 function usePointerLook() {
   const look = useMemo(() => ({ x: 0, y: 0 }), []);
   useEffect(() => {
@@ -186,7 +181,20 @@ function Flight({ model, detail }: { model: string; detail: number }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const scene = useThree((s) => s.scene);
   const gl = useThree((s) => s.gl);
-  const dashboard = usesDashboard(useSyncExternalStore(subscribeLayout, getLayout, () => "desktop" as const));
+  const layout = useSyncExternalStore(subscribeLayout, getLayout, () => "desktop" as const);
+  const kind = consoleFor(layout);
+  const seat = useMemo(() => {
+    // The layer's margins hold what the notch and the browser's bars take (FlightCanvas.module.css).
+    const edges = getComputedStyle(gl.domElement.closest(`.${styles.layer}`)!);
+    return seatFor(layout, { width: size.width, height: size.height, right: parseFloat(edges.scrollMarginRight), bottom: parseFloat(edges.scrollMarginBottom) });
+  }, [layout, size.width, size.height, gl]);
+  useEffect(() => {
+    // For the page's parts that follow the window: the buttons at its edges.
+    const { style } = document.documentElement;
+    style.setProperty("--window-w", `${seat.window.width}px`);
+    style.setProperty("--window-h", `${seat.window.height}px`);
+    camera.setViewOffset(size.width, size.height, -seat.ahead.x, -seat.ahead.y, size.width, size.height);
+  }, [seat, camera, size.width, size.height]);
   const track = useMemo(() => buildTrack(stops), [stops]);
   const spans = useMemo(() => worldSpans(stops), [stops]);
   // The nebula glows in each planet's color near it, warm near the sun and the black hole.
@@ -214,8 +222,8 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       roll: 0,
       lookX: 0,
       lookY: 0,
-      window: { cloud: 0, heat: 0, tint: 0 } as WindowState,
-      cockpit: { lag: { x: 0, y: 0, z: 0 }, stretch: 0, lean: 0 } as CockpitMotion,
+      window: { cloud: 0, veil: new Color(1, 1, 1), heat: 0, tint: 0 } as WindowState,
+      cockpit: { lag: { x: 0, y: 0, z: 0 }, stretch: 0, lean: 0, look: { right: 0, up: 0 } } as CockpitMotion,
       dust: { velocity: new Vector3(), warm: 0 },
     }),
     [],
@@ -296,9 +304,16 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       camera.rotateX(-ship.lookY * 0.035 + Math.sin(t * 0.17) * 0.003 + (Math.random() - 0.5) * shake);
     }
     // The pilot looks a little below the line of flight, toward the dash.
-    camera.rotateX(-definition.seat[dashboard ? "desktop" : "phone"].gaze);
+    camera.rotateX(-seat.gaze);
+    // Looking around the cockpit: on phones only, as desktop shows all of it.
+    const { look: around } = ship.cockpit;
+    const to = kind === "phone" ? lookNow(seat, dt) : { right: 0, up: 0 };
+    around.right = moving ? damp(around.right, to.right, 9, dt) : to.right;
+    around.up = moving ? damp(around.up, to.up, 9, dt) : to.up;
+    camera.rotateY(-around.right);
+    camera.rotateX(around.up);
     // An open page on desktop leans the pilot toward the main display.
-    const leanTo = dashboard && getShared().page !== "flight" ? 1 : 0;
+    const leanTo = kind === "desktop" && getShared().page !== "flight" ? 1 : 0;
     ship.cockpit.lean = moving ? damp(ship.cockpit.lean, leanTo, 5, dt) : leanTo;
     if (ship.cockpit.lean > 0.001) {
       const { pitch, move } = definition.lean;
@@ -309,12 +324,15 @@ function Flight({ model, detail }: { model: string; detail: number }) {
     }
     const stretch = moving ? Math.max(pose.fall * 0.3, flight.wake) : 0;
     ship.cockpit.stretch = stretch;
-    camera.fov = fovFor(size.width / size.height, dashboard) + stretch * 30;
+    camera.fov = seat.fov + stretch * 30;
     camera.updateProjectionMatrix();
 
     // Near the sun the glass tints and warm light fills the cockpit.
     const nearSun = pose.scene === "space" ? sunCloseness(camera.position) : 0;
     ship.window.cloud = pose.cloud;
+    // Clouds are only ever those of the world being entered or left: the one the leg starts from.
+    const { category } = stops[Math.min(Math.floor(flight.f), track.last)];
+    if (category) ship.window.veil = worlds[category].veil;
     ship.window.heat = moving ? pose.heat : 0;
     ship.window.tint = nearSun * 0.9;
 
@@ -378,9 +396,9 @@ function Flight({ model, detail }: { model: string; detail: number }) {
       })}
       {createPortal(
         <>
-          <Cockpit url={model} readout={readout} motion={ship.cockpit} />
+          <Cockpit url={model} kind={kind} seat={seat} readout={readout} motion={ship.cockpit} />
           <WindowEffects state={ship.window} />
-          {dashboard && <Hologram />}
+          {kind === "desktop" && <Hologram />}
           <pointLight position={[0, -0.6, 1.2]} color={palette.mint} intensity={1} distance={3} />
         </>,
         camera,

@@ -202,6 +202,7 @@ export const conceptLab: World = {
   },
   Surface: ConceptLabSurface,
   exposure: 0.85,
+  veil: SKY.horizon,
   sun: SKY.sun,
   hoverViews: [{ position: [-10, 27, 0], lookAt: inWorld(PILLARS.x, 9, PILLARS.z).toArray() }, { position: [-10, 27, 900], lookAt: inWorld(CHAIN.x, 5, CHAIN.z).toArray() }],
   // Down through the storm deck.

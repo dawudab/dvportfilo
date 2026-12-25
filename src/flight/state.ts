@@ -26,17 +26,22 @@ export const flight = {
   keys: { lit: null as string | null, pressed: null as string | null },
 };
 
-/** What the main screen (desktop) or ship screen (phones) shows: the flight's own page, or a page opened over it. */
-export type ScreenPage = "flight" | "details" | "contact" | "starMap" | "credits" | "menu";
+/** What the main display shows: the flight's own page, or a page opened over it. */
+export type ScreenPage = "flight" | "details" | "contact" | "starMap" | "credits";
+
+/** The console's plates: in front of the pilot, and one to each side. */
+export type PlateName = "left" | "center" | "right";
 
 type Shared = {
   /** The open page, or "flight" when none is. */
   page: ScreenPage;
   /** The project whose landmark is lit by a hovered or focused link. */
   highlight: string | null;
+  /** The part of the console in view, however the pilot turned to it (look.ts). On desktop all of it is, so always the center. */
+  facing: PlateName;
 };
 
-let shared: Shared = { page: "flight", highlight: null };
+let shared: Shared = { page: "flight", highlight: null, facing: "center" };
 const listeners = new Set<() => void>();
 
 export function getShared() {
@@ -54,8 +59,8 @@ export function subscribeShared(listener: () => void) {
 }
 
 /**
- * Opens a page. On phones it covers the ship screen, so it gets its own
- * history entry: the Back button closes it before it goes anywhere else.
+ * Opens a page. On phones it gets its own history entry: the Back button
+ * closes it before it goes anywhere else.
  */
 export function openPage(page: Exclude<ScreenPage, "flight">) {
   if (getLayout() !== "desktop" && shared.page === "flight") history.pushState({ page: true }, "");

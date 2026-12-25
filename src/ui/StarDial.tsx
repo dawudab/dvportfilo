@@ -16,7 +16,7 @@ const fixed = (n: number) => +(n * 100).toFixed(2);
  * a stop and the ship flies there. For the pointer only: the star map page
  * has the same stops as plain links, for the keyboard and screen readers.
  */
-export function StarDial({ onConsole }: { onConsole?: boolean }) {
+export function StarDial() {
   const { stops, route, path } = useMemo(() => {
     const stops = journey();
     const route = starRoute(stops.length);
@@ -32,7 +32,7 @@ export function StarDial({ onConsole }: { onConsole?: boolean }) {
     [route],
   );
   return (
-    <div className={styles.dial} data-surface={onConsole ? "dial" : undefined} data-dial data-flight-only aria-hidden="true" onClickCapture={dropPage}>
+    <div className={styles.dial} data-surface="dial" data-flight-only aria-hidden="true" onClickCapture={dropPage}>
       <span className={styles.sweep} />
       <svg viewBox="-100 -100 200 200">
         <circle className={styles.ring} r="92" />

@@ -1,19 +1,21 @@
-import { type Object3D, type PerspectiveCamera, Vector3 } from "three";
+import { Matrix4, type Object3D, type PerspectiveCamera, Vector3 } from "three";
 import definition from "./definition.json";
-import { plateMatrix, surfaces } from "./layout";
+import { type ConsoleKind, consoleLayout } from "./layout";
+import type { Seat } from "./seat";
 
 type Point = [number, number];
 
 /**
- * Places the page's text and controls on the console, on desktop. Each
+ * Places the page's text and controls on the console. Each
  * surface's four corners are projected to the screen every frame, and each
  * element marked `data-surface="<name>"` gets a CSS matrix3d that maps it onto
  * them. An element is laid out at its surface's true proportions, a fixed
  * number of CSS pixels to the meter, so nothing reflows as the view changes.
+ * One that is out of view, behind the pilot, has no size until they turn to it.
  */
-export function createSurfaces() {
+export function createSurfaces(kind: ConsoleKind) {
   const { density } = definition.console;
-  const placed = surfaces.flatMap(({ name, plate, area: { x, y, width, height } }) => {
+  const placed = consoleLayout(kind).surfaces.flatMap(({ name, plate, area: { x, y, width, height } }) => {
     const elements = [...document.querySelectorAll<HTMLElement>(`[data-surface="${name}"]`)];
     if (!elements.length) return [];
     const box = [Math.round(width * density), Math.round(height * density)] as const;
@@ -21,37 +23,32 @@ export function createSurfaces() {
       el.style.width = `${box[0]}px`;
       el.style.height = `${box[1]}px`;
     }
-    const matrix = plateMatrix(plate);
     const [w, h] = [width / 2, height / 2];
-    const corners = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([dx, dy]) => new Vector3(x + dx, y + dy, 0).applyMatrix4(matrix));
-    return [{ elements, box, corners, last: "" }];
+    const corners = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([dx, dy]) => new Vector3(x + dx, y + dy, 0));
+    return [{ elements, plate, box, corners, last: "" }];
   });
   const corner = new Vector3();
+  const toCamera = new Matrix4();
 
   /** `console` is the object the console hangs in: the pilot's space. */
-  return (console: Object3D, camera: PerspectiveCamera, width: number, height: number) => {
+  return (console: Object3D, seat: Seat, camera: PerspectiveCamera, width: number, height: number) => {
     console.updateWorldMatrix(true, false);
     camera.updateMatrixWorld();
     for (const surface of placed) {
+      toCamera.multiplyMatrices(camera.matrixWorldInverse, console.matrixWorld).multiply(seat.plates[surface.plate]);
+      let behind = false;
       const quad = surface.corners.map((c): Point => {
-        corner.copy(c).applyMatrix4(console.matrixWorld).project(camera);
+        corner.copy(c).applyMatrix4(toCamera);
+        behind ||= corner.z > -0.01;
+        corner.applyMatrix4(camera.projectionMatrix);
         return [((corner.x + 1) / 2) * width, ((1 - corner.y) / 2) * height];
       });
-      const matrix = quadMatrix(quad, ...surface.box);
+      const matrix = behind ? "scale(0)" : quadMatrix(quad, ...surface.box);
       if (surface.last === matrix) continue;
       surface.last = matrix;
       for (const el of surface.elements) el.style.transform = matrix;
     }
   };
-}
-
-/** Takes the page off the console, for the phone layouts, which lay it out themselves. */
-export function clearSurfaces() {
-  for (const el of document.querySelectorAll<HTMLElement>("[data-surface]")) {
-    el.style.removeProperty("width");
-    el.style.removeProperty("height");
-    el.style.removeProperty("transform");
-  }
 }
 
 /** The CSS matrix3d that maps a w×h box, from its top-left corner, onto four points. */

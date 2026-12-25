@@ -1,8 +1,3 @@
-.dial {
-  position: relative;
-  aspect-ratio: 1;
-}
-
 .dial svg {
   position: relative;
   display: block;
@@ -93,32 +88,16 @@
   z-index: 1;
 }
 
-@media (hover: hover) {
-  .stop a:hover .name {
-    opacity: 1;
-  }
+.stop a:is(:hover, :active) .name {
+  opacity: 1;
 }
 
 /* On the console, inside the dial's ring; placed by cockpit/surfaces.ts. */
-.dial[data-surface] {
+.dial {
   position: fixed;
   top: 0;
   left: 0;
   z-index: 5;
   transform-origin: 0 0;
   transform: scale(0);
-}
-
-:global(html:not([data-layout="desktop"])) .dial[data-surface] {
-  display: none;
-}
-
-/* In the star map page, which has it on phones only. */
-.dial:not([data-surface]) {
-  width: min(100%, 340px);
-  margin: 0 auto 1rem;
-}
-
-:global(html[data-layout="desktop"]) .dial:not([data-surface]) {
-  display: none;
 }

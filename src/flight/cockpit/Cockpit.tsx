@@ -2,9 +2,10 @@
 
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useMemo, useRef } from "react";
 import {
   Color,
+  Euler,
   type Material,
   type Mesh,
   type MeshStandardMaterial,
@@ -16,10 +17,11 @@ import { palette } from "../palette";
 import definition from "./definition.json";
 import { createCanopyGlass } from "./glass";
 import { flight } from "../state";
-import { getLayout, subscribeLayout, usesDashboard } from "@/ui/layout";
 import { Console } from "./Console";
 import type { InstrumentReadout } from "./instruments";
-import { clearSurfaces, createSurfaces } from "./surfaces";
+import type { ConsoleKind } from "./layout";
+import type { Seat } from "./seat";
+import { createSurfaces } from "./surfaces";
 
 /**
  * "Spacefighter Cockpit (Wasp Interdictor)" by Comrade1280, CC-BY-4.0, built
@@ -33,17 +35,12 @@ const PILOT_EYE = definition.eye;
 /**
  * How the cockpit moves against the camera: it lags a turn slightly, stretches
  * in the black hole's pull, and stays put while the pilot leans toward the
- * main display on desktop (0..1).
+ * main display on desktop (0..1) or looks around on phones (radians right and up).
  */
-export type CockpitMotion = { lag: { x: number; y: number; z: number }; stretch: number; lean: number };
+export type CockpitMotion = { lag: { x: number; y: number; z: number }; stretch: number; lean: number; look: { right: number; up: number } };
 
-export function Cockpit({ url, readout, motion }: { url: string; readout: () => InstrumentReadout; motion: CockpitMotion }) {
+export function Cockpit({ url, kind, seat, readout, motion }: { url: string; kind: ConsoleKind; seat: Seat; readout: () => InstrumentReadout; motion: CockpitMotion }) {
   const { scene } = useGLTF(url);
-  // Phones show only the canopy around the view: the ship screen below it replaces the dash.
-  const dashboard = usesDashboard(useSyncExternalStore(subscribeLayout, getLayout, () => "desktop" as const));
-
-  const seat = definition.seat[dashboard ? "desktop" : "phone"];
-
   const { model, lamps } = useMemo(() => {
     const model = scene.clone(true);
     const lamps: MeshStandardMaterial[] = [];
@@ -74,21 +71,20 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
     return { model, lamps };
   }, [scene]);
 
-  // On desktop the page's text and controls lie on the console; phones lay them out themselves.
-  const surfaces = useMemo(() => (dashboard ? createSurfaces() : null), [dashboard]);
-  useEffect(() => {
-    // Parts marked by scripts/build-cockpit.mjs: the outer dashboard.
-    model.traverse((object) => object.userData.dashboard && (object.visible = dashboard));
-    if (!dashboard) clearSurfaces();
-  }, [model, dashboard]);
+  // The page's text and controls lie on the console.
+  const surfaces = useMemo(() => createSurfaces(kind), [kind]);
 
   const group = useRef<Group>(null);
   const sweep = useRef<PointLight>(null);
   const console = useRef<Group>(null);
+  const around = useRef<Group>(null);
+  const turned = useMemo(() => new Euler(0, 0, 0, "YXZ"), []);
   const lean = useRef<Group>(null);
   const leanMove = useRef<Group>(null);
   useFrame((state) => {
     lamps.forEach((lamp) => (lamp.emissiveIntensity = 0.15 + flight.power * 0.85));
+    // Looking around: the cockpit stays put while the view turns (see FlightCanvas).
+    around.current?.quaternion.setFromEuler(turned.set(motion.look.up, -motion.look.right, 0)).invert();
     // Leaning toward the main display: the cockpit stays put while the view moves (see FlightCanvas).
     if (lean.current && leanMove.current) {
       const { pitch, move } = definition.lean;
@@ -99,7 +95,7 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
       group.current.rotation.set(seat.cockpit + motion.lag.x, Math.PI + motion.lag.y, motion.lag.z);
       group.current.scale.set(1 - motion.stretch * 0.15, 1 - motion.stretch * 0.1, 1 + motion.stretch * 1.4);
     }
-    if (console.current) surfaces?.(console.current, state.camera as PerspectiveCamera, state.size.width, state.size.height);
+    if (console.current) surfaces(console.current, seat, state.camera as PerspectiveCamera, state.size.width, state.size.height);
     // At launch, a band of light sweeps across the dashboard as the systems come on.
     if (sweep.current) {
       const s = flight.launch >= 0 ? (flight.launch - 0.8) / 1.0 : -1;
@@ -111,15 +107,18 @@ export function Cockpit({ url, readout, motion }: { url: string; readout: () => 
 
   return (
     <>
-      <group ref={lean}>
-        <group ref={leanMove}>
-          <group ref={group} rotation={[seat.cockpit, Math.PI, 0]}>
-            <primitive object={model} position={[-PILOT_EYE[0], -PILOT_EYE[1] - seat.lift, -PILOT_EYE[2]]} />
-            {dashboard && (
-              <group ref={console} rotation-y={Math.PI}>
-                <Console readout={readout} />
+      <group ref={around}>
+        <group ref={lean}>
+          <group ref={leanMove}>
+            <group ref={group} rotation={[seat.cockpit, Math.PI, 0]}>
+              <primitive object={model} position={[-PILOT_EYE[0], -PILOT_EYE[1], -PILOT_EYE[2]]} />
+              <group rotation-y={Math.PI}>
+                {/* On phones the console stands where the screen needs it, however the cockpit is raised. */}
+                <group ref={console} rotation-x={kind === "phone" ? -seat.cockpit : 0}>
+                  <Console kind={kind} seat={seat} readout={readout} />
+                </group>
               </group>
-            )}
+            </group>
           </group>
         </group>
       </group>

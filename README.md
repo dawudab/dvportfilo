@@ -55,7 +55,7 @@ Each project's screen shows a dated capture of its public page, in
   files: every one reads one tiling noise volume made on the GPU at start
   (`src/flight/shaders/volume.ts`). A world's `planet` picks one of the five
   surfaces in `src/flight/space/planetSurfaces.ts`, its air color and its
-  nebula tint.
+  nebula tint. The clouds the ship passes through take the world's `veil` color.
 - **World files.** `src/flight/assets.json` is the one list of what each world
   (and space: the asteroids) loads, with the size budgets.
   `node scripts/build-assets.mjs [world …]` builds every file in a phone and a
@@ -78,12 +78,19 @@ Each project's screen shows a dated capture of its public page, in
 - **Flying.** The course slider (`Course.tsx`) and star-map dial
   (`StarDial.tsx`) send the ship to a stop; the throttle (`Throttle.tsx`) sets
   its pace from `SPEEDS` in `src/flight/timing.ts` and is remembered. The
-  dial, the phone star map and the hologram share one route, `starMap.ts`.
+  dial and the hologram share one route, `starMap.ts`.
 - **Dashboard controls.** `src/ui/controls.ts` lists them. A new control needs
-  one entry there; its key, the HTML, tab order and text version follow. `src/flight/state.ts` holds the one open `page`. On phones
-  (`src/ui/layout.ts` chooses the layout by size, upright or sideways) the view
-  sits above the stop's text, the same controls sit in a bar (Home, Star map,
-  Contact, Menu), and pages open as sheets with Close; Back closes a page first.
+  one entry there; its key, the HTML, tab order and text version follow.
+  `src/flight/state.ts` holds the one open `page`.
+- **Phones.** The same ship, with a console of its own (`console.phone` in
+  `definition.json`): the display, course slider and three keys ahead, the
+  speed and throttle to the left, the star-map dial to the right.
+  `src/ui/layout.ts` chooses the layout by size, upright or sideways, and
+  `cockpit/seat.ts` seats the pilot so each part fits the screen. `look.ts`
+  turns the view: by turning the phone (iPhones ask first, on a tap), by a
+  sideways swipe, or by the buttons at the window's edges (`LookButtons.tsx`).
+  Motion off stops the tilt. Pages open on the display with Close; Back closes
+  a page first.
 - **Settings.** Motion follows the system's reduced-motion setting until the
   visitor changes it. Sound (`src/flight/sound.ts`) is off until turned on,
   is made in the browser (no audio files), and goes silent when the tab is
