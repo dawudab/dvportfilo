@@ -1,6 +1,6 @@
 /*
  * The page's type, shared by the stops' cards, the opened pages and the text
- * version: plain sentences in one typeface, a stop's color for its labels and
+ * version: titles in the display face, sentences in the text face, a stop's color for its labels and
  * its main action.
  */
 .label {
@@ -11,8 +11,8 @@
 }
 
 .title {
-  font-weight: 750;
-  letter-spacing: -0.015em;
+  font-family: var(--font-display);
+  font-weight: 700;
   line-height: 1.08;
   color: var(--glass-text);
   margin: 0;

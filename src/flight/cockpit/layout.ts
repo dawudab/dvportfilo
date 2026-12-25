@@ -29,7 +29,7 @@ export function consoleLayout(kind: ConsoleKind) {
   /** Each control's key, in its plate's row. */
   const plateOf = (control: (typeof controls)[number]) => (kind === "desktop" ? "center" : control.panel);
   const keys = plateNames.flatMap((plate) => {
-    const inRow = controls.filter((c) => plateOf(c) === plate);
+    const inRow = controls.filter((c) => plateOf(c) === plate && (kind === "phone" || !c.phoneOnly));
     const row = rows[plate];
     if (!row) return [];
     const [width, height] = row.size;

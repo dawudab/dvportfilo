@@ -113,6 +113,10 @@
   outline-offset: 1px;
 }
 
+:global(html[data-layout="desktop"]) .key[data-phone-only] {
+  display: none;
+}
+
 /* Each key's touch area reaches past its face, mostly below it: the course slider is just above. */
 :global(html[data-flight="on"]) .label::before {
   content: "";

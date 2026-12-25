@@ -4,10 +4,11 @@ import { consoleLayout } from "./cockpit/layout";
 import type { Seat } from "./cockpit/seat";
 import { getMotion } from "./motion";
 import { getShared, type PlateName, setShared } from "./state";
+import { getTilt, setTilt, subscribeTilt } from "./tilt";
 
 /**
  * Looking around the cockpit on phones, where the console reaches past the
- * screen's sides. Three ways, one view: turn the phone, swipe sideways, or
+ * screen's sides. Three ways, one view: turn the phone (unless Gyro is off), swipe sideways, or
  * use the buttons at the window's edges (`face`). Up and down swipes stay the
  * page's own scroll, which flies the ship. Moving to a control with the
  * keyboard or a screen reader turns to it too.
@@ -65,10 +66,10 @@ export function lookNow(now: Seat, dt: number) {
 }
 
 function lookFrom(now: Seat, base: number, dt: number) {
-  if (getMotion() === "off") return { right: base, up: 0 };
-  let right = base + swiped;
+  // Motion off: a swipe turns straight to the next plate, without following the finger.
+  let right = getMotion() === "off" ? base : base + swiped;
   let up = 0;
-  if (held) {
+  if (held && getTilt() === "on") {
     rest ??= held.clone();
     const turned = turnedFrom(rest, held);
     // Held about still, a new posture slowly becomes straight ahead.
@@ -95,15 +96,26 @@ export function startLooking() {
   const onTurned = () => (rest = null);
   window.addEventListener("orientationchange", onTurned);
 
-  // iPhones ask the visitor first, and only on a tap: the first that flies or looks somewhere.
+  // iPhones ask the visitor first, and only on a tap: the first that flies or looks somewhere, or turning Gyro on.
   const asks = typeof DeviceOrientationEvent === "undefined" ? undefined : (DeviceOrientationEvent as unknown as AsksPermission).requestPermission;
-  const onTap = (e: MouseEvent) => {
-    if (getMotion() === "off" || !(e.target as Element).closest("[data-fly], [data-look]")) return;
-    document.removeEventListener("click", onTap);
-    // Declined, swiping and the buttons still look around.
-    asks!.call(DeviceOrientationEvent).catch(() => {});
+  let asked = false;
+  const ask = () => {
+    if (!asks || asked || getTilt() === "off") return;
+    asked = true;
+    // Declined, the key says so; swiping and the buttons still look around.
+    asks.call(DeviceOrientationEvent).then(
+      (answer) => answer === "denied" && setTilt("off"),
+      () => (asked = false),
+    );
   };
-  if (asks) document.addEventListener("click", onTap);
+  const onTap = (e: MouseEvent) => (e.target as Element).closest("[data-fly], [data-look]") && ask();
+  document.addEventListener("click", onTap);
+  // Turned on again, however the phone is held now is straight ahead.
+  const unsubscribeTilt = subscribeTilt(() => {
+    rest = null;
+    if (getTilt() === "off") asked = false;
+    else ask();
+  });
 
   // ---------- swiping ----------
   let from: { id: number; x: number; y: number; at: number; facing: PlateName } | null = null;
@@ -150,6 +162,7 @@ export function startLooking() {
     window.removeEventListener("deviceorientation", onTilt);
     window.removeEventListener("orientationchange", onTurned);
     document.removeEventListener("click", onTap);
+    unsubscribeTilt();
     window.removeEventListener("pointerdown", onDown);
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);

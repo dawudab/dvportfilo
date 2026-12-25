@@ -1,4 +1,5 @@
 import { HOME_KEY, SUN_KEY } from "@/content/journey";
+import type { SettingName } from "@/flight/settings";
 import type { PlateName, ScreenPage } from "@/flight/state";
 
 /**
@@ -9,12 +10,12 @@ import type { PlateName, ScreenPage } from "@/flight/state";
  * - page: opens a page, and closes it again;
  * - switch: a setting, on or off.
  * On desktop they sit in one row; on phones each is on its own `panel`, in
- * front of the pilot or to one side.
+ * front of the pilot or to one side. `phoneOnly` ones have no key on desktop.
  */
-export type Control = { label: string; panel: PlateName } & (
+export type Control = { label: string; panel: PlateName; phoneOnly?: boolean } & (
   | { id: string; kind: "fly"; stop: string; href: string }
   | { id: string; kind: "page"; page: Exclude<ScreenPage, "flight" | "details"> }
-  | { id: string; kind: "switch"; setting: "motion" | "sound" }
+  | { id: string; kind: "switch"; setting: SettingName }
 );
 
 export const controls: Control[] = [
@@ -23,6 +24,7 @@ export const controls: Control[] = [
   { id: "starMap", label: "Star map", kind: "page", page: "starMap", panel: "center" },
   { id: "contact", label: "Contact", kind: "page", page: "contact", panel: "center" },
   { id: "motion", label: "Motion", kind: "switch", setting: "motion", panel: "left" },
+  { id: "tilt", label: "Gyro", kind: "switch", setting: "tilt", panel: "left", phoneOnly: true },
   { id: "sound", label: "Sound", kind: "switch", setting: "sound", panel: "left" },
   { id: "credits", label: "Credits", kind: "page", page: "credits", panel: "right" },
 ];

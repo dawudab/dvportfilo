@@ -22,12 +22,11 @@ import {
 } from "three";
 import { journey } from "@/content/journey";
 import { useDispose } from "../dispose";
-import { getMotion } from "../motion";
 import { palette } from "../palette";
 import { seeded } from "../random";
-import { getSound } from "../sound";
 import { flight, getShared } from "../state";
 import { getSpeed } from "../throttle";
+import { settings } from "../settings";
 import { SPEEDS } from "../timing";
 import definition from "./definition.json";
 import { drawDestination, drawSpeed, type InstrumentReadout, SCREEN_SCALE } from "./instruments";
@@ -220,7 +219,10 @@ export function Console({ kind, seat, readout }: { kind: ConsoleKind; seat: Seat
     }
   }, [parts, seat]);
   useDispose(parts, parts.wear);
-  const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue("--font-text").trim() || "sans-serif", []);
+  const [font, display] = useMemo(() => {
+    const root = getComputedStyle(document.documentElement);
+    return ["--font-text", "--font-display"].map((face) => root.getPropertyValue(face).trim() || "sans-serif");
+  }, []);
   const drawing = useMemo(() => ({ due: 0 }), []);
 
   useFrame((state, delta) => {
@@ -231,7 +233,7 @@ export function Console({ kind, seat, readout }: { kind: ConsoleKind; seat: Seat
     // At launch they wake one after another, left to right.
     parts.keys.forEach((key, i) => {
       const { control } = key;
-      const on = (control.kind === "page" && control.page === page) || (control.kind === "switch" && (control.setting === "motion" ? getMotion() : getSound()) === "on");
+      const on = (control.kind === "page" && control.page === page) || (control.kind === "switch" && settings[control.setting].get() === "on");
       const glow = flight.keys.lit === control.id ? 0.5 : on ? 0.22 : 0.06;
       const wake = flight.launch >= 0 ? flight.launch - KEY_WAKE.start - i * KEY_WAKE.step : 1;
       const flash = wake > 0 && wake < KEY_WAKE.flash ? Math.sin((Math.PI * wake) / KEY_WAKE.flash) : 0;
@@ -261,7 +263,7 @@ export function Console({ kind, seat, readout }: { kind: ConsoleKind; seat: Seat
       const key = JSON.stringify(shown);
       if (key === target.drawn) continue;
       target.drawn = key;
-      draw(target.canvas, r, font);
+      draw(target.canvas, r, font, display);
       target.texture.needsUpdate = true;
     }
   });

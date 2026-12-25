@@ -233,7 +233,7 @@
 }
 
 :global(html[data-flight="on"][data-layout="desktop"]) .planet .heading {
-  font-size: 33px;
+  font-size: 29px;
 }
 
 :global(html[data-flight="on"][data-layout="desktop"]) .landings {

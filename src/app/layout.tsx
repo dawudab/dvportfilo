@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Manrope } from "next/font/google";
+import { Orbitron, Oxanium } from "next/font/google";
 import { Dashboard } from "@/ui/Dashboard";
 import { FlightLayer } from "@/flight/FlightLayer";
 import { site } from "@/content/site";
@@ -8,16 +8,15 @@ import { layoutScript } from "@/ui/layout";
 import "./globals.css";
 
 // next/font downloads these at build time and serves them from this site.
-const manrope = Manrope({
+const oxanium = Oxanium({
   subsets: ["latin"],
   variable: "--font-text",
   display: "swap",
 });
 
-// Display face for titles and labels: Archivo, set wide.
-const archivo = Archivo({
+// Display face for titles.
+const orbitron = Orbitron({
   subsets: ["latin"],
-  axes: ["wdth"],
   variable: "--font-display",
   display: "swap",
 });
@@ -49,7 +48,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${manrope.variable} ${archivo.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${oxanium.variable} ${orbitron.variable}`} suppressHydrationWarning>
       <body>
         {/* Before first paint: the motion setting, whether the 3D flight can run, and the layout. */}
         <script dangerouslySetInnerHTML={{ __html: `${bootScript};${layoutScript}` }} />

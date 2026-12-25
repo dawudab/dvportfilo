@@ -89,12 +89,13 @@ Each project's screen shows a dated capture of its public page, in
   `cockpit/seat.ts` seats the pilot so each part fits the screen. `look.ts`
   turns the view: by turning the phone (iPhones ask first, on a tap), by a
   sideways swipe, or by the buttons at the window's edges (`LookButtons.tsx`).
-  Motion off stops the tilt. Pages open on the display with Close; Back closes
-  a page first.
+  The Gyro key turns tilting on and off. Pages open on the display with Close;
+  Back closes a page first.
 - **Settings.** Motion follows the system's reduced-motion setting until the
-  visitor changes it. Sound (`src/flight/sound.ts`) is off until turned on,
-  is made in the browser (no audio files), and goes silent when the tab is
-  hidden. Both choices are remembered. Quality (`quality.ts`) moves down or up
+  visitor changes it. Gyro (`tilt.ts`) follows Motion until the visitor chooses.
+  Sound (`src/flight/sound.ts`) is off until turned on, is made in the browser
+  (no audio files), and goes silent when the tab is hidden. `settings.ts` lists
+  all three for the console's switches. Every choice is remembered. Quality (`quality.ts`) moves down or up
   a level with the frame rate, dropping effects before sharpness; phones start
   one level down and load the phone copy of every file.
 - **Social images.** Each page's preview is its real cockpit view with its

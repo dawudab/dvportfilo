@@ -39,7 +39,7 @@ function drawScreen(canvas: HTMLCanvasElement, power: number, draw: (ctx: Canvas
   draw(ctx, w, h);
 }
 
-export function drawDestination(canvas: HTMLCanvasElement, r: InstrumentReadout, font: string) {
+export function drawDestination(canvas: HTMLCanvasElement, r: InstrumentReadout, font: string, display: string) {
   const { place, name, detail, color } = r.destination;
   drawScreen(canvas, r.power.screen, (ctx, w, h) => {
     ctx.textAlign = "center";
@@ -47,8 +47,8 @@ export function drawDestination(canvas: HTMLCanvasElement, r: InstrumentReadout,
     ctx.font = `600 15px ${font}`;
     ctx.fillText(place, w / 2, h * 0.32);
     ctx.fillStyle = INK;
-    // As large as fits: 44px across the desktop display.
-    ctx.font = `750 ${Math.min(44, w * 0.088)}px ${font}`;
+    // As large as the longest name fits: 38px across the desktop display.
+    ctx.font = `700 ${Math.min(38, w * 0.07)}px ${display}`;
     ctx.fillText(name, w / 2, h * 0.53);
     if (!detail) return;
     ctx.fillStyle = SOFT;

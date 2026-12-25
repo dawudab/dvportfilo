@@ -372,16 +372,16 @@ test.describe("The flight", () => {
       return keys.filter((k) => k.w > 0 && k.left >= 0 && k.right <= 390 && k.top >= 0 && k.bottom <= 844);
     };
     const shows = async (names: RegExp[]) => {
-      await expect.poll(async () => (await inView()).length, ACROSS).toBe(names.length);
-      for (const [i, k] of (await inView()).entries()) {
-        expect(k.name).toMatch(names[i]);
+      // Part-way through a turn, keys of two parts may be in view.
+      await expect.poll(async () => (await inView()).map((k) => k.name), ACROSS).toEqual(names.map((name) => expect.stringMatching(name)));
+      for (const k of await inView()) {
         expect(Math.min(k.w, k.h), k.name).toBeGreaterThanOrEqual(44);
         expect(k.font, k.name).toBeGreaterThanOrEqual(12);
       }
     };
     await shows([/Home/, /Star map/, /Contact/]);
     await look(page, isMobile, "left");
-    await shows([/^Motion/, /^Sound/]);
+    await shows([/^Motion/, /^Gyro/, /^Sound/]);
     await page.getByRole("button", { name: "Look right:" }).click();
     await look(page, isMobile, "right");
     await shows([/About/, /Credits/]);
@@ -436,6 +436,64 @@ test.describe("The flight", () => {
     await hold(160);
     await page.waitForTimeout(500);
     await expect(facing).toHaveAttribute("data-facing", "center");
+  });
+
+  test("phones: the Gyro key turns tilting off and on, and is remembered; swiping still looks around", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop has no Gyro key");
+    await launched(page);
+    await page.goto("/about/");
+    await flightReady(page);
+    const cdp = await page.context().newCDPSession(page);
+    const hold = (alpha: number) => cdp.send("DeviceOrientation.setDeviceOrientationOverride", { alpha, beta: 50, gamma: 0 });
+    const facing = page.locator("[data-facing]");
+    const gyro = consoleKey(page, /^Gyro/);
+    await hold(100);
+    await look(page, isMobile, "left");
+    await expect(gyro).toHaveText("Gyro on");
+    await gyro.click();
+    await expect(gyro).toHaveText("Gyro off");
+    // Motion is a setting of its own.
+    await expect(consoleKey(page, /^Motion/)).toHaveText("Motion on");
+    await page.reload();
+    await flightReady(page);
+    await expect(gyro).toHaveText("Gyro off");
+    await hold(100);
+    await page.waitForTimeout(300);
+    await hold(140);
+    await page.waitForTimeout(700);
+    await expect(facing).toHaveAttribute("data-facing", "center");
+    await swipe(page, [90, 120], [300, 126]);
+    await expect(facing).toHaveAttribute("data-facing", "left");
+    // On again: however the phone is held now is straight ahead.
+    await gyro.click();
+    await expect(gyro).toHaveText("Gyro on");
+    await expect(facing).toHaveAttribute("data-facing", "left");
+    await hold(110);
+    await expect(facing).toHaveAttribute("data-facing", "center");
+  });
+
+  test("phones: an iPhone asks once, on a tap; declined, the Gyro key shows off, and turning it on asks again", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Desktop has no Gyro key");
+    await page.addInitScript(() => {
+      const w = window as unknown as { asked: number; answer: string };
+      Object.assign(w, { asked: 0, answer: "denied" });
+      Object.assign(DeviceOrientationEvent, { requestPermission: async () => (w.asked++, w.answer) });
+    });
+    await launched(page);
+    await page.goto("/about/");
+    await flightReady(page);
+    const asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked);
+    const gyro = consoleKey(page, /^Gyro/);
+    expect(await asked()).toBe(0);
+    await look(page, isMobile, "left");
+    await expect(gyro).toHaveText("Gyro off");
+    expect(await asked()).toBe(1);
+    await page.evaluate(() => ((window as unknown as { answer: string }).answer = "granted"));
+    await gyro.click();
+    await expect(gyro).toHaveText("Gyro on");
+    expect(await asked()).toBe(2);
+    await page.getByRole("button", { name: "Look right:" }).click();
+    expect(await asked()).toBe(2);
   });
 
   test("phones: turning the phone sideways and back keeps the ship at its stop, or on its way", async ({ page, isMobile }) => {
@@ -565,6 +623,7 @@ test.describe("The flight", () => {
           return r.top >= c.top - 2 && r.bottom <= c.bottom + 2 && r.left >= c.left - 12 && r.right <= c.right + 12;
         });
       }), `${stop.key} fits its card`).toBe(true);
+      expect(await page.locator(`#${stop.key} [data-card] :is(h1, h2)`).evaluate((h) => h.scrollWidth - h.clientWidth), `${stop.key}'s title fits its column`).toBeLessThanOrEqual(1);
       expect(box.left, stop.key).toBeGreaterThanOrEqual(0);
       expect(box.top, stop.key).toBeGreaterThanOrEqual(0);
       expect(box.right, stop.key).toBeLessThanOrEqual(1280);

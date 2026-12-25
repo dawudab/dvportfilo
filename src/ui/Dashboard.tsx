@@ -3,8 +3,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { BLACK_HOLE_KEY, journey, stopForLocation } from "@/content/journey";
 import { credits } from "@/content/site";
-import { getMotion, setMotion, subscribeMotion } from "@/flight/motion";
-import { getSound, resumeSound, setSound, subscribeSound } from "@/flight/sound";
+import { type SettingName, settings } from "@/flight/settings";
+import { resumeSound } from "@/flight/sound";
 import { closePage, dropPage, flight, getShared, openPage, subscribeShared, type ScreenPage } from "@/flight/state";
 import { type Control, controls } from "./controls";
 import { FlyLink } from "./FlyLink";
@@ -82,6 +82,7 @@ export function Dashboard() {
               key={control.id}
               className={styles.key}
               data-flight-only={control.kind !== "fly" || undefined}
+              data-phone-only={control.phoneOnly}
               data-surface={`key-${control.id}`}
               onPointerEnter={() => (flight.keys.lit = control.id)}
               onPointerLeave={() => (flight.keys = { lit: null, pressed: null })}
@@ -130,8 +131,6 @@ export function Dashboard() {
 }
 
 function ControlButton({ control, page }: { control: Control; page: ScreenPage }) {
-  const motion = useSyncExternalStore(subscribeMotion, getMotion, () => "on");
-  const sound = useSyncExternalStore(subscribeSound, getSound, () => "off");
   if (control.kind === "fly") {
     return (
       // Flying away closes any open page.
@@ -151,10 +150,15 @@ function ControlButton({ control, page }: { control: Control; page: ScreenPage }
       </button>
     );
   }
-  const [value, set] = control.setting === "motion" ? [motion, setMotion] : [sound, setSound];
+  return <SwitchButton label={control.label} name={control.setting} />;
+}
+
+function SwitchButton({ label, name }: { label: string; name: SettingName }) {
+  const { get, set, subscribe, initial } = settings[name];
+  const value = useSyncExternalStore(subscribe, get, () => initial);
   return (
     <button type="button" className={styles.label} aria-pressed={value === "on"} onClick={() => set(value === "on" ? "off" : "on")}>
-      {control.label} {value}
+      {label} {value}
     </button>
   );
 }

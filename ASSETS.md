@@ -123,7 +123,7 @@ Required attribution:
 
 ### Fonts
 
-- Archivo (display) and Manrope (text), from Google Fonts under the SIL Open Font License 1.1. `next/font` downloads them at build time, so they are served from this site.
+- Orbitron (titles) and Oxanium (text), from Google Fonts under the SIL Open Font License 1.1. `next/font` downloads them at build time, so they are served from this site; the social images are drawn with them at build time too.
 
 ## Project material
 
@@ -154,7 +154,7 @@ Measured by `tests/budgets.spec.ts`. Budgets: 5 MB (phone) and 8 MB (computer) b
 
 | | Phone | Computer |
 | --- | --- | --- |
-| Before the journey starts | 4.57 MB | 5.44 MB |
+| Before the journey starts | 4.48 MB | 5.34 MB |
 | Client Systems | 0.57 MB | 1.37 MB |
 | Tools & Products | 0.51 MB | 1.71 MB |
 | Creative & Games | 1.45 MB | 4.20 MB |
