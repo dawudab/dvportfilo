@@ -50,25 +50,13 @@ Every file each world loads is listed once, in `src/flight/assets.json`.
 them by the same list, and `tests/budgets.spec.ts` holds them to its budgets.
 `public/basis/` is three.js's KTX2 decoder (MIT), copied by the same script.
 
-### Tools & Products machinery: "SCIFI GENERATOR"
-
-- Author: Cinnamine3D, https://sketchfab.com/LordCinn
-- Source: https://sketchfab.com/3d-models/scifi-generator-bf2e1a087adb4628a376ffbed17c41ff
-- License: CC BY 4.0, http://creativecommons.org/licenses/by/4.0/
-- Kept out of git in `assets-src/generator/`.
-- Changes: Simplified (25% of its triangles on phones, 60% on computers); three copies on the canyon floor and a ledge. Textures to KTX2, geometry meshopt-compressed.
-
-Required attribution:
-
-> This work is based on "SCIFI GENERATOR" (https://sketchfab.com/3d-models/scifi-generator-bf2e1a087adb4628a376ffbed17c41ff) by Cinnamine3D (https://sketchfab.com/LordCinn) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
 ### Creative & Games mushrooms: "Glowing Mushroom"
 
 - Author: artikora, https://sketchfab.com/artikora978
 - Source: https://sketchfab.com/3d-models/glowing-mushroom-3307733b41c2477e8ec5c854939fbbd6
 - License: CC BY 4.0, http://creativecommons.org/licenses/by/4.0/
 - Kept out of git in `assets-src/mushroom/`.
-- Changes: Split into its three mushrooms; enlarged to tree size, repeated, turned and tinted. Textures to KTX2, geometry meshopt-compressed.
+- Changes: Split into its three mushrooms; enlarged, repeated, turned and tinted. Textures to KTX2, geometry meshopt-compressed.
 
 Required attribution:
 
@@ -86,49 +74,13 @@ Required attribution:
 
 > This work is based on "Asian Themed Low Poly Night City Buildings" (https://sketchfab.com/3d-models/asian-themed-low-poly-night-city-buildings-9f0343aff4814b758dc6e905aba5b5e0) by 99.Miles (https://sketchfab.com/99.Miles) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-### Concept Lab rock: "Каменные столбы, мыс Столбчатый, о. Кунашир (stone pillars, Kunashir)"
-
-- Author: Mikhail Volkov, https://sketchfab.com/mgv
-- Source: https://sketchfab.com/3d-models/2857beb0153447b9b3b891880d4886cf
-- License: CC BY 4.0, http://creativecommons.org/licenses/by/4.0/
-- Kept out of git in `assets-src/basalt-columns/`.
-- Changes: Simplified (12% / 30%); lit instead of unlit; repeated as outcrops. Textures to KTX2, geometry meshopt-compressed.
-
-Required attribution:
-
-> This work is based on "Каменные столбы, мыс Столбчатый, о. Кунашир" (https://sketchfab.com/3d-models/2857beb0153447b9b3b891880d4886cf) by Mikhail Volkov (https://sketchfab.com/mgv) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
-### Concept Lab ground: "Природная мостовая на острове Кунашир (natural pavement, Kunashir)"
-
-- Author: Mikhail Volkov, https://sketchfab.com/mgv
-- Source: https://sketchfab.com/3d-models/60dc214a35f349feb5e7d5875ada50b9
-- License: CC BY 4.0, http://creativecommons.org/licenses/by/4.0/
-- Kept out of git in `assets-src/basalt-ground/`.
-- Changes: Simplified (12% / 30%); lit instead of unlit; repeated as outcrops; its texture also grains the plain. Textures to KTX2, geometry meshopt-compressed.
-
-Required attribution:
-
-> This work is based on "Природная мостовая на острове Кунашир" (https://sketchfab.com/3d-models/60dc214a35f349feb5e7d5875ada50b9) by Mikhail Volkov (https://sketchfab.com/mgv) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
-### Partnerships mountains: "Snow Mountain"
-
-- Author: hkp941111, https://sketchfab.com/hkp941111
-- Source: https://sketchfab.com/3d-models/snow-mountain-e84a8e5edb2040c591be36350e2536f5
-- License: CC BY 4.0, http://creativecommons.org/licenses/by/4.0/
-- Kept out of git in `assets-src/snow-mountain/`.
-- Changes: Enlarged, repeated around the far plain and tinted. Textures to KTX2, geometry meshopt-compressed.
-
-Required attribution:
-
-> This work is based on "Snow Mountain" (https://sketchfab.com/3d-models/snow-mountain-e84a8e5edb2040c591be36350e2536f5) by hkp941111 (https://sketchfab.com/hkp941111) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
 ### Partnerships dishes: "Satellite Comms"
 
 - Author: Duane's Mind, https://sketchfab.com/duanesmind
 - Source: https://sketchfab.com/3d-models/satellite-comms-4be56951da39429a963ee12140bbff57
 - License: CC BY 4.0, http://creativecommons.org/licenses/by/4.0/
 - Kept out of git in `assets-src/satellite-dish/`.
-- Changes: Four copies, turning slowly. Textures to KTX2, geometry meshopt-compressed.
+- Changes: Three copies, turning slowly. Textures to KTX2, geometry meshopt-compressed.
 
 Required attribution:
 
@@ -140,7 +92,7 @@ Required attribution:
 - Source: https://sketchfab.com/3d-models/40-meter-radiotower-ebf540e0aa444b068522464dbd22c832
 - License: CC BY 4.0, http://creativecommons.org/licenses/by/4.0/
 - Kept out of git in `assets-src/radio-tower/`.
-- Changes: Scaled to the landmark's 170 m. Textures to KTX2, geometry meshopt-compressed.
+- Changes: Scaled to the landmark's 150 m. Textures to KTX2, geometry meshopt-compressed.
 
 Required attribution:
 
@@ -158,18 +110,17 @@ Required attribution:
 
 > This work is based on "Asteroids Pack" (https://sketchfab.com/3d-models/asteroids-pack-rocky-version-adde1ecf129e4509be8af61b84bafa85) by SebastianSosnowski (https://sketchfab.com/SebastianSosnowski) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-### Skies, materials and rocks: Poly Haven (CC0)
+### Materials, rocks and plants: Poly Haven (CC0)
 
 - License: CC0, https://polyhaven.com/license. No credit is required; it is given here anyway.
-- Skies (`tonemapped.jpg`, shown cropped below the horizon; the 1k HDR, shrunk to 128 × 64, only lights): `qwantani_dusk_2_puresky` (Client Systems: its HDR only lights the towers; the sky is drawn in code), `industrial_sunset_puresky` (Tools & Products, warmed), `citrus_orchard_road_puresky` (Creative & Games, dimmed toward teal), `overcast_soil_puresky` (Concept Lab, darkened), `qwantani_moonrise_puresky` (Partnerships).
 - Materials (2k JPG color and normal maps): `rock_face_03`, `coast_sand_01` (Tools & Products), `rocky_terrain_02`, `mossy_rock` (Creative & Games), `snow_02` (Partnerships).
-- Models (1k glTF): `namaqualand_cliff_01`, `namaqualand_boulders_01` (Tools & Products), `fern_02`, `rock_moss_set_01` (Creative & Games).
-- Kept out of git in `assets-src/<name with dashes>/` and `assets-src/sky-*/`.
+- Models (1k glTF): `namaqualand_boulders_01` (Tools & Products), `fern_02`, `rock_moss_set_01` (Creative & Games).
+- Kept out of git in `assets-src/<name with dashes>/`.
 
 ### Ice: ambientCG Ice003 (CC0)
 
 - Source: https://ambientcg.com/view?id=Ice003, License: CC0, https://docs.ambientcg.com/license/
-- Color and NormalGL maps (2K JPG), Partnerships' ice. Kept out of git in `assets-src/ice003/`.
+- Color and NormalGL maps (2K JPG), Partnerships' steep, icy rock. Kept out of git in `assets-src/ice003/`.
 
 ### Fonts
 
@@ -192,10 +143,11 @@ Generated in the browser, alongside the files above (and in their place until th
 
 - Starfield, nebula, dust, the black hole and the sun (`src/flight/space/`)
 - Every planet: surfaces, relief, clouds, lightning, night glow, air and rings (`src/flight/space/Planet.tsx`, `src/flight/space/planetSurfaces.ts`), all drawn from one noise volume made on the GPU at start (`src/flight/shaders/volume.ts`)
-- Client Systems' sky, clouds, haze, bay, quay, far shore, mountains, lit city blocks, street lights and ringed tower (`src/flight/worlds/client-systems.tsx`, sharing `src/flight/worlds/sky.tsx`)
-- Each world's terrain shape, sea, haze, crystals, rings, cableway, pollen, floating islands, lightning, sky rings, far city blocks and street lights, and every landmark (`src/flight/worlds/`)
+- Every world's sky, clouds, stars, aurora, lightning and haze (`src/flight/worlds/sky.tsx`), and the shape and colors of its ground (`src/flight/worlds/ground.tsx`)
+- Client Systems' bay, quay, far shore, lit city blocks, street lights and ringed tower (`src/flight/worlds/client-systems.tsx`)
+- Tools & Products' canyon, copper knot and giant books; Creative & Games' giant mushrooms and ring of gold; all of Concept Lab (basalt columns, river of light, pillars, posts), which loads no files; Partnerships' mountains, cabin and signal rings (each in its own file in `src/flight/worlds/`, built from `props.tsx`)
 - Cockpit instrument screens (`src/flight/cockpit/instruments.ts`) and canopy scratches (`src/flight/cockpit/glass.ts`)
-- The cockpit's own light comes from code-built light panels (drei `Lightformer`); each world's light comes from its small HDR.
+- The cockpit's own light comes from code-built light panels (drei `Lightformer`); each world's light comes from its own drawn sky.
 
 ## Download budget (measured on the production build, with the dashboard cockpit)
 
@@ -203,12 +155,12 @@ Measured by `tests/budgets.spec.ts`. Budgets: 5 MB (phone) and 8 MB (computer) b
 
 | | Phone | Computer |
 | --- | --- | --- |
-| Before the journey starts | 4.44 MB | 2.23 MB |
-| Client Systems | 0.60 MB | 1.40 MB |
-| Tools & Products | 2.67 MB | 7.18 MB |
-| Creative & Games | 2.33 MB | 6.01 MB |
-| Concept Lab | 1.97 MB | 4.67 MB |
-| Partnerships | 2.29 MB | 5.37 MB |
+| Before the journey starts | 4.42 MB | 2.20 MB |
+| Client Systems | 0.57 MB | 1.37 MB |
+| Tools & Products | 0.51 MB | 1.71 MB |
+| Creative & Games | 1.45 MB | 4.20 MB |
+| Concept Lab | none | none |
+| Partnerships | 0.83 MB | 1.86 MB |
 | Space (asteroids) | 0.77 MB | 1.78 MB |
 
 ## Sound

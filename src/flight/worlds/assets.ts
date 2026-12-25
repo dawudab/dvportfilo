@@ -1,7 +1,6 @@
-import { EquirectangularReflectionMapping, type Object3D, PMREMGenerator, RepeatWrapping, type Texture, type WebGLRenderer } from "three";
+import { type Object3D, RepeatWrapping, type Texture, type WebGLRenderer } from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import type { CategoryId } from "@/content/types";
 import list from "../assets.json";
@@ -19,22 +18,19 @@ export type FileSet = CategoryId | "space";
 /** Which copy of each file a device loads, chosen once at the start (see quality.ts). */
 export type Tier = "phone" | "computer";
 
-type Entry = { name: string; kind: string; width: Record<Tier, number>; below?: number };
+type Entry = { name: string; kind: string; width: Record<Tier, number> };
 
 export type WorldAssets = {
   textures: Record<string, Texture>;
   models: Record<string, Object3D>;
-  /** Image-based light for the world's own materials, from its `light` file. */
-  environment: Texture | null;
 };
 
 const entries = (world: FileSet): Entry[] => (list.worlds as Record<string, Entry[]>)[world] ?? [];
-export const assetEntry = (world: FileSet, name: string) => entries(world).find((e) => e.name === name);
 const extensions: Record<string, string> = list.extensions;
 const url = (world: FileSet, e: Entry, tier: Tier) =>
   list.files.replace("{world}", world).replace("{name}", e.name).replace("{tier}", tier).replace("{ext}", extensions[e.kind] ?? extensions.other);
 
-const EMPTY: WorldAssets = { textures: {}, models: {}, environment: null };
+const EMPTY: WorldAssets = { textures: {}, models: {} };
 const ready = new Map<FileSet, WorldAssets>();
 const loading = new Set<FileSet>();
 const listeners = new Set<() => void>();
@@ -55,11 +51,11 @@ export function worldAssets(world: FileSet): WorldAssets | null {
   return entries(world).length ? (ready.get(world) ?? null) : EMPTY;
 }
 
-let loaders: { ktx2: KTX2Loader; gltf: GLTFLoader; hdr: HDRLoader; pmrem: PMREMGenerator } | null = null;
+let loaders: { ktx2: KTX2Loader; gltf: GLTFLoader } | null = null;
 function loadersFor(gl: WebGLRenderer) {
   if (!loaders) {
     const ktx2 = new KTX2Loader().setTranscoderPath("/basis/").detectSupport(gl);
-    loaders = { ktx2, gltf: new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder), hdr: new HDRLoader(), pmrem: new PMREMGenerator(gl) };
+    loaders = { ktx2, gltf: new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder) };
   }
   return loaders;
 }
@@ -69,18 +65,13 @@ export function loadWorld(world: FileSet, tier: Tier, gl: WebGLRenderer) {
   if (ready.has(world) || loading.has(world) || !entries(world).length) return;
   loading.add(world);
   const l = loadersFor(gl);
-  const assets: WorldAssets = { textures: {}, models: {}, environment: null };
+  const assets: WorldAssets = { textures: {}, models: {} };
   const jobs = entries(world).map(async (e) => {
     const file = url(world, e, tier);
     if (e.kind === "model") assets.models[e.name] = (await l.gltf.loadAsync(file)).scene;
-    else if (e.kind === "light") {
-      const hdr = await l.hdr.loadAsync(file);
-      hdr.mapping = EquirectangularReflectionMapping;
-      assets.environment = l.pmrem.fromEquirectangular(hdr).texture;
-      hdr.dispose();
-    } else {
+    else {
       const texture = await l.ktx2.loadAsync(file);
-      // Materials tile; skies and planets wrap around.
+      // Materials tile.
       texture.wrapS = texture.wrapT = RepeatWrapping;
       texture.anisotropy = 8;
       assets.textures[e.name] = texture;
@@ -112,7 +103,6 @@ export const heldWorlds = () => [...ready.keys(), ...loading];
 
 function free(assets: WorldAssets) {
   Object.values(assets.textures).forEach((t) => t.dispose());
-  assets.environment?.dispose();
   for (const scene of Object.values(assets.models)) {
     scene.traverse((o) => {
       const mesh = o as Partial<{ geometry: { dispose(): void }; material: unknown }>;

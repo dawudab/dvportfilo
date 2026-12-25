@@ -212,9 +212,8 @@ function departure(a: StopPose, b: StopPose, category: CategoryId): Leg {
 }
 
 /** Low flight from one landmark to the next on the same world. */
-function overland(a: StopPose, b: StopPose): Leg {
-  const mid = a.position.clone().lerp(b.position, 0.5).add(new Vector3(0, 40, 0));
-  const path = new CatmullRomCurve3([a.position, mid, b.position]);
+function overland(a: StopPose, b: StopPose, category: CategoryId): Leg {
+  const path = new CatmullRomCurve3([a.position, ...(worlds[category].crossPath ?? []).map((p) => new Vector3(...p)), b.position]);
   const travel = new Vector3();
   return (u, out) => {
     set(out, a.scene);
@@ -251,7 +250,7 @@ export function buildTrack(stops: Stop[], centered: boolean): Track {
   const legs: Leg[] = poses.slice(0, -1).map((a, i) => {
     const b = poses[i + 1];
     if (a.scene === "space" && b.scene !== "space") return entry(a, b, b.scene);
-    if (a.scene !== "space" && b.scene === a.scene) return overland(a, b);
+    if (a.scene !== "space" && b.scene === a.scene) return overland(a, b, b.scene);
     if (a.scene !== "space") return departure(a, b, a.scene);
     return cruise(a, b);
   });

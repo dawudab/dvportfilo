@@ -1,415 +1,193 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
-import {
-  AdditiveBlending,
-  BoxGeometry,
-  BufferAttribute,
-  Color,
-  DodecahedronGeometry,
-  EdgesGeometry,
-  type InstancedMesh,
-  type Mesh,
-  type MeshBasicMaterial,
-  Matrix4,
-  type Object3D,
-  PlaneGeometry,
-  type PointLight,
-  Quaternion,
-  ShaderMaterial,
-  type Texture,
-  Vector3,
-} from "three";
+import { Color, Vector3 } from "three";
 import type { Project } from "@/content/types";
-import { useDispose } from "../dispose";
+import { fractal, smoothstep } from "../noise";
 import { seeded } from "../random";
 import type { WorldAssets } from "./assets";
-import { type Atmosphere, atmosphereUniforms, BLANK, type SkyImage, SkyDome, skyLookupGLSL, skyTurn, skyUniforms, triplanarGLSL, WorldAir, worldMaterial } from "./atmosphere";
-import { Scatter, scatterAround } from "./models";
-import { LandmarkScreen, SignalBeam, useLandmark } from "./Landmark";
-import type { HoverView, World } from "./types";
+import { Ground, type GroundLook, inWorld, OnPlan, PLAN, type Relief } from "./ground";
+import { hoverView, SignalBeam, useLandmark } from "./Landmark";
+import { Motes, place, type Prop, Props, shapes, strut, surfaces, type Vec3 } from "./props";
+import { type Sky, SkyDome, WorldAir } from "./sky";
+import type { World } from "./types";
 
 /**
- * Concept Lab: a world still being formed, under a storm. Rock lifts off the
- * plain and gathers into land; lightning lights the clouds. Concepts stand as
- * translucent, unfinished structures. Units are meters; the ship faces +z, so
- * screen-left is +x.
+ * Concept Lab: a world still being formed, under a storm. Columns of basalt
+ * rise from either side of a river of light. Matterline is two pillars joined
+ * by one shared record; Afterhop a chain of posts passing a signal along.
+ * All of it is drawn in code: the world loads no files.
  */
 
-const SUN = new Vector3(0.4, 0.06, 1).normalize();
-/** The overcast picture darkened and cooled: storm light. */
-const STORM = new Color(0.32, 0.34, 0.4);
-/** Its brightest patch, measured from the HDR; the picture turns to put it toward SUN. */
-const SKY_IMAGE: SkyImage = { world: "concept-lab", sun: new Vector3(0.806, 0.568, -0.168), gain: STORM };
-/** Colors read from the sky picture (linear light), darkened the same, so the haze meets the sky. */
-const AIR: Atmosphere = {
-  sun: SUN,
-  hazeCool: new Color(0.188, 0.18, 0.171).multiply(STORM),
-  hazeWarm: new Color(0.353, 0.282, 0.211).multiply(STORM),
-  fogDensity: 0.0006,
-  zenith: new Color(0.519, 0.518, 0.52).multiply(STORM),
-  upper: new Color(0.331, 0.33, 0.329).multiply(STORM),
-  sunset: new Color(0.383, 0.368, 0.351).multiply(STORM),
+/** The river's middle, on the plan, before it wanders. */
+const course = (z: number) => 14 * Math.sin(z * 0.017 + 1);
+/** How far a point is from the river, to one side or the other. */
+const fromRiver: Relief = (x, z) => x - course(z) - fractal(x * 0.006, z * 0.006, 0.5) * 16;
+
+/** On the plan: where each landmark stands. */
+const PILLARS = { x: course(-64) * 0.3, z: -64 };
+const CHAIN = { x: 2, z: -362 };
+
+const SKY: Sky = {
+  sun: new Vector3(-0.5, 0.24, 0.8).normalize(),
+  sunColor: new Color(0.5, 0.58, 0.78),
+  horizon: new Color(0.135, 0.155, 0.2),
+  zenith: new Color(0.03, 0.034, 0.05),
+  haze: new Color(0.055, 0.065, 0.088),
+  fogDensity: 0.0012,
+  clouds: { scale: 2.6, cover: [-0.42, 0.3], shade: new Color(0.018, 0.021, 0.03), lit: new Color(0.17, 0.19, 0.245), amount: 0.96 },
+  // Lightning inside the clouds: a soft flash somewhere ahead every few seconds, never a flicker.
+  over: /* glsl */ `
+    float strike = floor(uTime * 0.4);
+    float flash = step(0.55, hash1(strike)) * exp(-fract(uTime * 0.4) * 9.0);
+    vec2 away = vec2(d.x, d.y) - vec2(hash1(strike + 3.0) * 1.4 - 0.7, 0.25);
+    c += vec3(0.45, 0.75, 1.0) * flash * exp(-dot(away, away) * 9.0) * step(0.0, d.z) * 0.9;
+  `,
+  lamps: [
+    { position: inWorld(PILLARS.x, 15, PILLARS.z + 6), color: new Color(0.35, 1.9, 2.3) },
+    { position: inWorld(CHAIN.x, 9, CHAIN.z + 12), color: new Color(0.3, 1.5, 1.6) },
+  ],
 };
 
-const MATTERLINE = new Vector3(70, 0, 240);
-const AFTERHOP = new Vector3(-72, 0, 640);
-const HOVER = [new Vector3(-6, 34, 90), new Vector3(8, 32, 500)];
+/** Low banks along the river, rising far to the sides. */
+const riverBed: Relief = (x, z) => {
+  const away = Math.abs(fromRiver(x, z));
+  return (
+    smoothstep(2, 9, away) * 2.4 +
+    fractal(x * 0.009, z * 0.009, 0.8) * 3 * smoothstep(3, 20, away) +
+    smoothstep(60, 170, Math.abs(x)) * 16 +
+    smoothstep(420, 1000, -z) * 60 * (fractal(x * 0.0016, z * 0.0016, 0.1) * 0.5 + 0.5)
+  );
+};
 
-/** One shared flash level, so the sky, ground and structures all light together. */
-const flash = { value: 0 };
-function stormFlash(t: number) {
-  // Two quick strokes every few seconds, at uneven intervals.
-  const cycle = t % 7.3;
-  const a = Math.exp(-Math.pow((cycle - 0.4) * 14, 2));
-  const b = Math.exp(-Math.pow((cycle - 0.62) * 18, 2)) * 0.7;
-  const late = t % 11.1;
-  const c = Math.exp(-Math.pow((late - 5.2) * 12, 2)) * 0.8;
-  return Math.max(a, b, c);
-}
+const BASALT_GROUND: GroundLook = {
+  mark: fromRiver,
+  surface: /* glsl */ `
+    void surface(vec3 p, vec3 n, float mark, float grain, inout Ground g) {
+      float cell = texture(uVolume, vec3(p.xz * 0.121, 0.35)).b;
+      g.albedo = mix(vec3(0.028, 0.028, 0.034), vec3(0.11, 0.108, 0.12), smoothstep(0.1, 0.5, cell) * (0.6 + 0.4 * grain));
+      // The river: light flowing toward the ship, spilling into cracks in its banks.
+      float river = abs(mark);
+      float flow = fractal(vec3(p.xz * 0.05 - vec2(0.0, uTime * 0.010), 0.2)) + 0.4 * fractal(vec3(p.xz * 0.23 - vec2(0.0, uTime * 0.03), 0.7));
+      g.glow = mix(vec3(0.01, 0.30, 0.40), vec3(0.40, 0.95, 1.0), clamp01(0.4 + flow * 1.1)) * smoothstep(4.6, 1.2, river + flow * 1.5) * 1.25;
+      g.glow += vec3(0.05, 0.5, 0.6) * exp(-river * 0.13) * 0.16;
+      float crack = fractal(vec3(p.xz * 0.055, 0.9));
+      g.glow += vec3(0.1, 0.75, 0.85) * exp(-crack * crack * 3500.0) * 0.55 * exp(-river * 0.02);
+    }`,
+};
 
-function groundHeight(x: number, z: number) {
-  const ridges = Math.abs(Math.sin(x * 0.006 + Math.sin(z * 0.002) * 2)) * 40 + Math.sin(z * 0.009 + x * 0.004) * 8;
-  return Math.max(-2, ridges * Math.min(1, Math.abs(x) / 260) + Math.min(Math.abs(x) * 0.05, 40) - 4);
-}
-
-const SKY = /* glsl */ `
-  ${skyLookupGLSL}
-  uniform float uTime, uFlash;
-  void main() {
-    vec3 dir = normalize(vWorld - cameraPosition);
-    vec3 col = sky(dir) * (1.0 + uFlash * 2.5);
-    // A low storm deck, rolling slowly; lightning lights it from inside.
-    vec3 q = vec3(dir.xz / (dir.y + 0.15) * 1.2 + vec2(uTime * 0.01, 0.0), uTime * 0.02);
-    float deck = smoothstep(0.35, 0.75, fbm(q)) * smoothstep(0.0, 0.12, dir.y);
-    float cell = smoothstep(0.55, 0.9, fbm(q * 0.6 + 7.0));
-    vec3 cloud = mix(vec3(0.05, 0.06, 0.08), vec3(0.24, 0.24, 0.27), fbm(q * 2.0));
-    cloud += vec3(0.7, 0.78, 1.0) * uFlash * (0.4 + cell * 2.0);
-    col = mix(col, cloud, deck * 0.7);
-    gl_FragColor = vec4(col, 1.0);
+/** Dark columns, jointed across and weathered paler on top; darkest at the foot. */
+const BASALT = /* glsl */ `
+  void surface(inout Prop p) {
+    float tone = fractal(vLocal * 0.12 + vSeed * 7.0);
+    float cracks = fractal(vec3(vLocal.xz * 0.5, vLocal.y * 0.09 + vSeed * 3.0));
+    p.albedo *= 0.62 + 0.55 * tone + 0.35 * cracks;
+    p.albedo *= 1.0 - 0.55 * smoothstep(0.10, 0.02, abs(fract(vLocal.y * 0.21 + vSeed * 5.0 + tone * 0.3) - 0.5));
+    p.albedo = mix(p.albedo, vec3(0.24, 0.25, 0.23), step(0.5, p.normal.y) * 0.55);
+    p.albedo *= 0.35 + 0.65 * smoothstep(-1.0, 9.0, vWorld.y / ${PLAN.toFixed(1)});
   }`;
 
-function Plain({ basalt }: { basalt?: Texture }) {
-  const geometry = useMemo(() => {
-    const g = new PlaneGeometry(4000, 7000, 140, 220);
-    g.rotateX(-Math.PI / 2);
-    g.translate(0, 0, 1600);
-    const pos = g.attributes.position as BufferAttribute;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
-    g.computeVertexNormals();
-    return g;
-  }, []);
-  const material = useMemo(
-    () =>
-      worldMaterial(
-        AIR,
-        /* glsl */ `
-        ${triplanarGLSL}
-        uniform float uFlash, uTime, uHasMaps;
-        uniform sampler2D uBasalt;
-        void main() {
-          vec3 n = normalize(vNormalW);
-          float rock = fbm(vWorld * 0.03);
-          vec3 col = mix(vec3(0.05, 0.05, 0.06), vec3(0.16, 0.15, 0.15), rock);
-          // The grain of the basalt scans.
-          if (uHasMaps > 0.5) col *= triplanarDetail(uBasalt, vWorld, n, 1.0 / 9.0);
-          col *= 0.35 + max(dot(n, uSun), 0.0) * 0.9 + uFlash * 1.6;
-          // Seams where the land is still being joined, glowing faintly.
-          float seam = 1.0 - smoothstep(0.0, 0.025, abs(fbm(vWorld * 0.006) - 0.5));
-          col += vec3(0.45, 0.85, 0.95) * seam * (0.12 + 0.08 * sin(uTime * 1.4 + vWorld.z * 0.02));
-          gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
-        }`,
-        { uFlash: flash, uTime: { value: 0 }, uBasalt: { value: basalt ?? BLANK }, uHasMaps: { value: basalt ? 1 : 0 } },
-      ),
-    [basalt],
-  );
-  useDispose(geometry, material);
-  useFrame((state) => {
-    material.uniforms.uTime.value = state.clock.elapsedTime;
-  });
-  return <mesh geometry={geometry} material={material} />;
-}
-
-/** Rock rising from the plain toward the clouds, turning as it goes. */
-function Fragments({ count }: { count: number }) {
-  const mesh = useRef<InstancedMesh>(null);
-  const built = useMemo(() => {
-    const random = seeded(53);
-    const geometry = new DodecahedronGeometry(1, 0);
-    const rocks = [];
-    for (let tries = 0; rocks.length < count && tries < count * 10; tries++) {
-      const x = (random() - 0.5) * 1600;
-      const z = -300 + random() * 2600;
-      if (Math.abs(x) < 50) continue;
-      rocks.push({ x, z, size: 2 + Math.pow(random(), 3) * 18, speed: 1.5 + random() * 4, phase: random(), spin: new Vector3(random(), random(), random()).normalize() });
+/** Columns packed side by side, stepping up and away from the river. */
+const COLUMNS = (() => {
+  const random = seeded(61);
+  const radius = 3.3;
+  const list: Prop[] = [];
+  for (let i = -26; i <= 26; i++)
+    for (let j = 0; j < 86; j++) {
+      const x = i * radius * 1.5;
+      const z = 40 - (j + (i & 1) * 0.5) * radius * Math.sqrt(3);
+      const away = Math.abs(fromRiver(x, z));
+      // Open ground around each landmark.
+      const open = [PILLARS, CHAIN].some((l) => Math.abs(z - l.z) < 34 && Math.abs(x) < 34);
+      if (open || away < 13 || Math.abs(x) < 12 || random() < 0.05) continue;
+      const swell = 0.5 + 0.5 * Math.sin(x * 0.071 + 2 * Math.sin(z * 0.031)) * Math.cos(z * 0.049 + x * 0.02);
+      const height = 1.5 + (away - 11) * 0.46 * (0.25 + 1.25 * swell) + random() * 2.6;
+      list.push(place({ at: [x, -5, z], size: [radius * 0.985, height + 5, radius * 0.985], color: [0.1, 0.102, 0.115], seed: random(), relief: riverBed }));
     }
-    return { geometry, rocks };
-  }, [count]);
-  const material = useMemo(
-    () =>
-      worldMaterial(
-        AIR,
-        /* glsl */ `
-        uniform float uFlash;
-        void main() {
-          vec3 n = normalize(vNormalW);
-          vec3 col = vec3(0.1, 0.1, 0.11) * (0.4 + max(dot(n, uSun), 0.0) + uFlash * 2.0);
-          // The undersides still glow where they tore loose.
-          col += vec3(0.4, 0.8, 0.95) * smoothstep(-0.4, -0.9, n.y) * 0.5;
-          gl_FragColor = vec4(applyFog(col, vWorld), 1.0);
-        }`,
-        { uFlash: flash },
-      ),
-    [],
-  );
-  useDispose(built.geometry, material);
-  const m = useMemo(() => new Matrix4(), []);
-  const q = useMemo(() => new Quaternion(), []);
-  const at = useMemo(() => new Vector3(), []);
-  const s = useMemo(() => new Vector3(), []);
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
-    built.rocks.forEach((r, i) => {
-      // Each rises 500 m over its life, then starts again from the ground.
-      const life = (t * r.speed / 500 + r.phase) % 1;
-      const fade = Math.min(1, life * 8) * Math.min(1, (1 - life) * 4);
-      at.set(r.x, groundHeight(r.x, r.z) + life * 500, r.z);
-      q.setFromAxisAngle(r.spin, t * 0.2 + r.phase * 6);
-      m.compose(at, q, s.setScalar(r.size * fade));
-      mesh.current?.setMatrixAt(i, m);
-    });
-    if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true;
-  });
-  return <instancedMesh ref={mesh} args={[built.geometry, material, built.rocks.length]} frustumCulled={false} />;
-}
+  return list;
+})();
 
-/** The lightning itself: a jagged bolt that strikes the far plain on each flash. */
-function Lightning() {
-  const bolt = useRef<Mesh>(null);
-  const glow = useRef<PointLight>(null);
-  const geometry = useMemo(() => {
-    const random = seeded(61);
-    const points: number[] = [];
-    let x = 0;
-    for (let i = 0; i <= 24; i++) {
-      x += (random() - 0.5) * 40;
-      points.push(x, 900 - i * 38, 0);
-    }
-    const strip = new Float32Array(points.length * 2);
-    for (let i = 0; i < points.length / 3; i++) {
-      const w = 2.5 * (1 - i / 30);
-      strip.set([points[i * 3] - w, points[i * 3 + 1], 0, points[i * 3] + w, points[i * 3 + 1], 0], i * 6);
-    }
-    const g = new PlaneGeometry(1, 1, 1, 24);
-    g.setAttribute("position", new BufferAttribute(strip, 3));
-    return g;
-  }, []);
-  useDispose(geometry);
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
-    flash.value = stormFlash(t);
-    if (bolt.current) {
-      (bolt.current.material as MeshBasicMaterial).opacity = flash.value > 0.35 ? flash.value : 0;
-      // A new spot for each strike.
-      const strike = Math.floor(t / 7.3);
-      bolt.current.position.set(Math.sin(strike * 12.3) * 900, 0, 1400 + Math.cos(strike * 4.1) * 500);
-    }
-    if (glow.current) glow.current.intensity = flash.value * 3;
-  });
-  return (
-    <>
-      <mesh ref={bolt} geometry={geometry}>
-        <meshBasicMaterial color="#dfe9ff" transparent opacity={0} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
-      </mesh>
-      <directionalLight ref={glow} position={[300, 900, 1200]} color="#bcd0ff" intensity={0} />
-    </>
-  );
-}
+// ---------- Matterline ----------
 
-/** Glass that shows its own frame: faces barely there, edges drawn bright. */
-function glassMaterial(tint: string) {
-  return new ShaderMaterial({
-    uniforms: { ...atmosphereUniforms(AIR), uTint: { value: new Color(tint) }, uFlash: flash, uBuild: { value: 1 } },
-    vertexShader: /* glsl */ `
-      varying vec3 vWorld;
-      varying vec3 vNormalW;
-      void main() {
-        vNormalW = normalize(mat3(modelMatrix) * normal);
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vWorld = w.xyz;
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uTint;
-      uniform float uFlash, uBuild;
-      varying vec3 vWorld;
-      varying vec3 vNormalW;
-      void main() {
-        // Unfinished: the upper part is not built yet.
-        if (vWorld.y > uBuild) discard;
-        vec3 n = normalize(vNormalW);
-        vec3 v = normalize(cameraPosition - vWorld);
-        float rim = pow(1.0 - abs(dot(n, v)), 3.0);
-        float edge = smoothstep(uBuild - 3.0, uBuild, vWorld.y);
-        vec3 col = uTint * (0.12 + rim * 0.9 + uFlash * 0.4) + vec3(0.7, 0.95, 1.0) * edge;
-        gl_FragColor = vec4(col, 0.18 + rim * 0.5 + edge * 0.6);
-      }`,
-    transparent: true,
-    depthWrite: false,
-  });
-}
-
-/** A see-through block with its edges drawn, built up to a height that rises and falls. */
-function Unfinished({ size, position, tint, built, rate = 0.15 }: { size: [number, number, number]; position: [number, number, number]; tint: string; built: number; rate?: number }) {
-  const geometry = useMemo(() => new BoxGeometry(...size), [size]);
-  const edges = useMemo(() => new EdgesGeometry(geometry), [geometry]);
-  const material = useMemo(() => glassMaterial(tint), [tint]);
-  useDispose(geometry, edges, material);
-  const base = position[1] - size[1] / 2;
-  useFrame((state) => {
-    // Rises to its planned height, holds, then is rebuilt, never quite done.
-    const cycle = (state.clock.elapsedTime * rate + position[0] * 0.01) % 1;
-    const grow = Math.min(1, cycle * 2.2);
-    material.uniforms.uBuild.value = base + size[1] * built * (0.55 + 0.45 * grow);
-  });
-  return (
-    <group position={position}>
-      <mesh geometry={geometry} material={material} />
-      <lineSegments geometry={edges}>
-        <lineBasicMaterial color="#9ce8dd" transparent opacity={0.55} />
-      </lineSegments>
-    </group>
-  );
-}
-
-/**
- * Matterline: two glass structures, a portal and a workspace, joined by a
- * bridge of light still being laid. The guided demo shows on the workspace.
- */
-function MatterlineStructure({ project }: { project: Project }) {
-  const { lit, bind } = useLandmark(project);
-  const bridge = useRef<Mesh>(null);
-  useFrame((state) => {
-    if (bridge.current) bridge.current.scale.x = 0.3 + 0.7 * ((state.clock.elapsedTime * 0.2) % 1);
-  });
-  const facing = Math.atan2(HOVER[0].x - MATTERLINE.x, HOVER[0].z - MATTERLINE.z);
-  return (
-    <group position={[MATTERLINE.x, groundHeight(MATTERLINE.x, MATTERLINE.z), MATTERLINE.z]} rotation-y={facing}>
-      <Unfinished size={[22, 70, 22]} position={[34, 35, 0]} tint="#5fb6d6" built={0.9} />
-      <Unfinished size={[38, 48, 26]} position={[-30, 24, 0]} tint="#7fd0c4" built={0.95} rate={0.11} />
-      <mesh ref={bridge} position={[2, 40, 0]}>
-        <boxGeometry args={[42, 1.2, 4]} />
-        <meshBasicMaterial color="#9ce8dd" transparent opacity={0.8} toneMapped={false} />
-      </mesh>
-      <group position={[-4, 74, 16]} {...bind}>
-        <LandmarkScreen project={project} width={56} lit={lit} />
-      </group>
-      <pointLight position={[0, 30, 30]} color="#8fd8e6" intensity={3000} distance={160} decay={2} />
-      <SignalBeam position={[0, 100, 0]} lit={lit} />
-    </group>
-  );
-}
-
-/**
- * Afterhop: three translucent standing slabs, phone-shaped, with a light
- * hopping from one to the next. The concept page shows on the middle one.
- */
-function AfterhopStructure({ project }: { project: Project }) {
-  const { lit, bind } = useLandmark(project);
-  const hop = useRef<Mesh>(null);
-  const slabs: [number, number, number][] = [
-    [-34, 30, 6],
-    [0, 34, 0],
-    [34, 30, 6],
-  ];
-  useFrame((state) => {
-    const t = (state.clock.elapsedTime * 0.5) % 3;
-    const from = Math.floor(t);
-    const u = t - from;
-    const a = slabs[from];
-    const b = slabs[(from + 1) % 3];
-    hop.current?.position.set(a[0] + (b[0] - a[0]) * u, 62 + Math.sin(u * Math.PI) * 14, a[2] + (b[2] - a[2]) * u + 6);
-  });
-  const facing = Math.atan2(HOVER[1].x - AFTERHOP.x, HOVER[1].z - AFTERHOP.z);
-  return (
-    <group position={[AFTERHOP.x, groundHeight(AFTERHOP.x, AFTERHOP.z), AFTERHOP.z]} rotation-y={facing}>
-      {slabs.map((p, i) => (
-        <Unfinished key={i} size={[20, 60, 3]} position={p} tint={i === 1 ? "#9ce8dd" : "#6fa8c8"} built={1} rate={0.09 + i * 0.03} />
-      ))}
-      <group position={[0, 82, 4]} {...bind}>
-        <LandmarkScreen project={project} width={44} lit={lit} />
-      </group>
-      <mesh ref={hop}>
-        <sphereGeometry args={[2.4, 16, 12]} />
-        <meshBasicMaterial color="#e8fbff" toneMapped={false} />
-      </mesh>
-      <pointLight position={[0, 40, 30]} color="#8fd8e6" intensity={2500} distance={140} decay={2} />
-      <SignalBeam position={[0, 110, 0]} lit={lit} />
-    </group>
-  );
-}
-
-/** Keeps the views from each hover point to its structure clear. */
-function clearOfViews(x: number, z: number) {
+const pillars = [-1, 1].map((side) => place({ at: [PILLARS.x + side * 13, -2, PILLARS.z], size: [4.2, 33, 4.2], color: [0.07, 0.075, 0.09], seed: 0.3 + side * 0.1 }));
+const pillarRings = [-1, 1].flatMap((side) =>
+  [5, 11, 17, 23, 29].map((y) => place({ at: [PILLARS.x + side * 13, y, PILLARS.z], size: [4.35, 5, 4.35], color: y === 17 ? [1, 4, 4.4] : [0.25, 1.35, 1.6] })),
+);
+const bridge = [strut([PILLARS.x - 9.5, 17, PILLARS.z], [PILLARS.x + 9.5, 17, PILLARS.z], 0.42, [1.3, 4.6, 4.8])];
+/** The shared record: a page of light with two lines on it, drifting between the pillars. */
+const record = (time: number): Prop[] => {
+  const y = 11.6 + Math.sin(time * 0.8) * 0.5;
+  const turn: Vec3 = [0, Math.sin(time * 0.35) * 0.35, 0];
   return [
-    [HOVER[0], MATTERLINE],
-    [HOVER[1], AFTERHOP],
-  ].every(([a, b]) => {
-    const abx = b.x - a.x;
-    const abz = b.z - a.z;
-    const t = Math.min(1.2, Math.max(-0.3, ((x - a.x) * abx + (z - a.z) * abz) / (abx * abx + abz * abz)));
-    return Math.hypot(x - (a.x + abx * t), z - (a.z + abz * t)) > 60;
-  });
-}
+    place({ at: [PILLARS.x, y, PILLARS.z + 1.5], size: [7, 9.4, 0.5], turn, color: [0.62, 1.05, 1.12] }),
+    place({ at: [PILLARS.x, y + 2.6, PILLARS.z + 1.5], size: [5, 0.5, 1.1], turn, color: [0.02, 0.3, 0.34] }),
+    place({ at: [PILLARS.x, y + 5, PILLARS.z + 1.5], size: [5, 0.9, 1.1], turn, color: [0.02, 0.3, 0.34] }),
+  ];
+};
+const RECORD_START = record(0);
 
-/** The basalt scans as outcrops breaking through the plain around the structures. */
-function Outcrops({ ground, columns, detail }: { ground?: Object3D; columns?: Object3D; detail: number }) {
-  const placements = useMemo(() => {
-    const tint = (random: () => number) => new Color().setHSL(0.6, 0.05, 0.45 + random() * 0.3);
-    const near = (model: Object3D, count: number, size: [number, number], seed: number) =>
-      HOVER.flatMap((h, i) => scatterAround({ model, count, center: new Vector3(h.x, 0, h.z + 120), inner: 70, outer: 520, size, height: groundHeight, keep: clearOfViews, tint, seed: seed + i, lean: 0.5 }));
-    return {
-      ground: ground ? near(ground, Math.round(12 * detail) + 5, [1.5, 5], 61) : [],
-      columns: columns ? near(columns, Math.round(16 * detail) + 6, [2.5, 8], 67) : [],
-    };
-  }, [ground, columns, detail]);
+function SharedRecord({ project }: { project: Project }) {
+  const { lit, bind } = useLandmark(project);
   return (
-    <>
-      {ground && <Scatter model={ground} placements={placements.ground} />}
-      {columns && <Scatter model={columns} placements={placements.columns} />}
-    </>
+    <group {...bind}>
+      <OnPlan>
+        <Props sky={SKY} shape={shapes.hexagon} surface={BASALT} props={pillars} />
+        <Props sky={SKY} shape={shapes.thickRing} surface={surfaces.light} props={pillarRings} lit={lit} />
+        <Props sky={SKY} shape={shapes.box} surface={surfaces.light} props={bridge} lit={lit} />
+        <Props sky={SKY} shape={shapes.box} surface={surfaces.light} props={RECORD_START} move={record} lit={lit} />
+      </OnPlan>
+      <SignalBeam position={inWorld(PILLARS.x, 22, PILLARS.z).toArray()} lit={lit} />
+    </group>
   );
 }
+
+// ---------- Afterhop ----------
+
+/** Posts at uneven heights, their caps beating one after the next, joined by thin lines of light. */
+const chain = (() => {
+  const tops = Array.from({ length: 17 }, (_, i): Vec3 => [
+    CHAIN.x + (i / 16 - 0.5) * 62,
+    7 + 5 * Math.sin(i * 1.3) + 3 * Math.sin(i * 0.5),
+    CHAIN.z + Math.sin(i * 1.9) * 15 - 4 * Math.cos(i * 0.7),
+  ]).map(([x, y, z]): Vec3 => [x, y + Math.max(riverBed(x, z), 0), z]);
+  return {
+    posts: tops.map(([x, y, z], i) => place({ at: [x, -1, z], size: [0.5, y + 1, 0.5], color: [0.16, 0.17, 0.19], seed: i / 17 })),
+    caps: tops.map((at, i) => place({ at, size: [1.15, 1.15, 1.15], color: [0.7, 3, 3.1], seed: 1 + i * 0.62 })),
+    links: tops.slice(1).map((to, i) => strut(tops[i], to, 0.13, [0.18, 0.8, 0.85])),
+  };
+})();
+
+function SignalChain({ project }: { project: Project }) {
+  const { lit, bind } = useLandmark(project);
+  return (
+    <group {...bind}>
+      <OnPlan>
+        <Props sky={SKY} shape={shapes.hexagon} surface={surfaces.plain} props={chain.posts} />
+        <Props sky={SKY} shape={shapes.ball} surface={surfaces.light} props={chain.caps} lit={lit} />
+        <Props sky={SKY} shape={shapes.box} surface={surfaces.light} props={chain.links} lit={lit} />
+      </OnPlan>
+      <SignalBeam position={inWorld(CHAIN.x, 12, CHAIN.z).toArray()} lit={lit} />
+    </group>
+  );
+}
+
+const ASH: Vec3 = [0.35, 0.8, 0.9];
 
 function ConceptLabSurface({ projects, detail, assets }: { projects: Project[]; detail: number; assets: WorldAssets }) {
   const matterline = projects.find((p) => p.slug === "matterline");
   const afterhop = projects.find((p) => p.slug === "afterhop");
-  const { textures, models, environment } = assets;
-  const sky = useMemo(() => ({ uFlash: flash, uTime: { value: 0 }, ...skyUniforms(AIR, SKY_IMAGE, textures.sky) }), [textures.sky]);
   return (
     <>
-      <SkyDome a={AIR} body={SKY} extra={sky} />
-      <WorldAir haze={AIR.hazeCool} density={AIR.fogDensity} environment={environment} turn={skyTurn(AIR, SKY_IMAGE)} intensity={0.6} />
-      <Plain basalt={textures["basalt-color"]} />
-      <Outcrops ground={models["basalt-ground"]} columns={models["basalt-columns"]} detail={detail} />
-      <Fragments count={Math.round(260 * detail)} />
-      <Lightning />
-      {matterline && <MatterlineStructure project={matterline} />}
-      {afterhop && <AfterhopStructure project={afterhop} />}
-      <hemisphereLight args={["#4a5468", "#0a0a0c", 0.35]} />
-      <directionalLight position={SUN.clone().multiplyScalar(1000)} intensity={0.9} color="#e0b090" />
+      <SkyDome sky={SKY} />
+      <WorldAir sky={SKY} />
+      <Ground sky={SKY} relief={riverBed} look={BASALT_GROUND} length={1450} detail={detail} textures={assets.textures} />
+      <OnPlan>
+        <Props sky={SKY} shape={shapes.hexagon} surface={BASALT} props={COLUMNS} />
+      </OnPlan>
+      {matterline && <SharedRecord project={matterline} />}
+      {afterhop && <SignalChain project={afterhop} />}
+      <Motes color={ASH} count={Math.round(400 * detail)} />
     </>
   );
-}
-
-function view(at: Vector3, target: Vector3, lift: number): HoverView {
-  const y = groundHeight(target.x, target.z) + lift;
-  return {
-    position: [at.x, at.y, at.z],
-    lookAt: [target.x + (at.x - target.x) * 0.35, y, target.z],
-    lookAtCentered: [target.x, y - 6, target.z],
-  };
 }
 
 export const conceptLab: World = {
@@ -423,19 +201,26 @@ export const conceptLab: World = {
     nebula: [0.07, 0.09, 0.13, 0.5],
   },
   Surface: ConceptLabSurface,
-  exposure: 1.05,
-  sun: SUN,
-  hoverViews: [view(HOVER[0], MATTERLINE, 46), view(HOVER[1], AFTERHOP, 44)],
+  exposure: 0.85,
+  sun: SKY.sun,
+  hoverViews: [hoverView([-10, 27, 0], inWorld(PILLARS.x, 9, PILLARS.z).toArray()), hoverView([-10, 27, 900], inWorld(CHAIN.x, 5, CHAIN.z).toArray())],
   // Down through the storm deck.
   entryPath: [
     [-200, 1000, -2100],
     [-80, 460, -1100],
     [0, 120, -300],
   ],
+  // Over the pillars, then down along the river.
+  crossPath: [
+    [-10, 110, 110],
+    [0, 145, 210],
+    [-5, 100, 460],
+    [-10, 55, 710],
+  ],
   exitPath: [
-    [0, 60, 680],
-    [-40, 300, 1100],
-    [-90, 720, 1700],
-    [-130, 1150, 2400],
+    [0, 90, 1060],
+    [-40, 300, 1420],
+    [-90, 720, 1950],
+    [-130, 1150, 2600],
   ],
 };

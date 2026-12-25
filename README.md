@@ -45,9 +45,10 @@ Each project's screen shows a dated capture of its public page, in
   smooths it and drives the text, URL, launch and fly-to tweens. The 3D scene
   (`src/flight/FlightCanvas.tsx`) reads it every frame.
 - **Track and worlds.** `track.ts` turns stops into camera poses and legs. Each
-  planet's surface is one file in `src/flight/worlds/`, sharing the sky picture,
-  haze, ground textures and light in `atmosphere.tsx`, model repeating in
-  `models.tsx` and the landmark behaviour in `Landmark.tsx`. A new category
+  planet's surface is one file in `src/flight/worlds/`, sharing the drawn sky,
+  haze and light in `sky.tsx`, the ground in `ground.tsx`, shapes drawn in code
+  in `props.tsx`, model repeating in `models.tsx` and the landmark behaviour in
+  `Landmark.tsx`. A new category
   needs its registry entries, one world file, its images and its files in
   `assets.json`.
 - **Space.** Planets, the sun and the nebula are drawn in code, with no image
@@ -58,8 +59,8 @@ Each project's screen shows a dated capture of its public page, in
 - **World files.** `src/flight/assets.json` is the one list of what each world
   (and space: the asteroids) loads, with the size budgets.
   `node scripts/build-assets.mjs [world …]` builds every file in a phone and a
-  computer copy from `assets-src/` (KTX2 textures, simplified meshopt models,
-  a small HDR for light); it needs KTX-Software 4's `ktx` on `PATH`.
+  computer copy from `assets-src/` (KTX2 textures, simplified meshopt
+  models); it needs KTX-Software 4's `ktx` on `PATH`.
   `src/flight/worlds/assets.ts` loads a world while the ship is at the stop
   before it and, on phones, frees worlds the ship has left; until a world is
   in, the controller holds the ship in its clouds (`holds.ts`). `npm test`

@@ -6,8 +6,7 @@
  *
  * - Images become KTX2, which stays compressed in graphics memory: BasisLZ for
  *   color and data, UASTC (Zstandard-packed) where blocks would show, for normal
- *   maps and the smooth gradients of skies. Skies keep only their upper half.
- * - The lighting HDR shrinks to a few kilobytes: it only lights, never shows.
+ *   maps.
  * - Models are cleaned up, meshopt-compressed, and their textures become KTX2.
  * Needs the `ktx` tool (KTX-Software 4) on PATH.
  */
@@ -20,8 +19,6 @@ import { ALL_EXTENSIONS, KHRTextureBasisu } from "@gltf-transform/extensions";
 import { clearNodeTransform, dedup, flatten, meshopt, prune, simplifyPrimitive, weld, weldPrimitive } from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
-import { FloatType } from "three";
-import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 
 const list = JSON.parse(readFileSync("src/flight/assets.json", "utf8"));
 const TIERS = ["phone", "computer"];
@@ -35,7 +32,6 @@ const ENCODE = {
   cutout: ["--format", "R8G8B8A8_SRGB", "--assign-tf", "srgb", "--encode", "basis-lz", "--clevel", "2", "--qlevel", "200"],
   data: ["--format", "R8G8B8_UNORM", "--assign-tf", "linear", "--encode", "basis-lz", "--clevel", "2", "--qlevel", "200"],
   normal: ["--format", "R8G8B8_UNORM", "--assign-tf", "linear", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18"],
-  sky: ["--format", "R8G8B8_SRGB", "--assign-tf", "srgb", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "0.5", "--zstd", "18"],
 };
 
 const scratch = mkdtempSync(join(tmpdir(), "dv-assets-"));
@@ -59,43 +55,6 @@ async function ktx2(input, kind, width, { brighten, alpha } = {}) {
   await image.png().toFile(png);
   execFileSync("ktx", ["create", ...ENCODE[kind], "--generate-mipmap", png, out], { stdio: ["ignore", "ignore", "inherit"] });
   return readFileSync(out);
-}
-
-/** The sky's upper half and a little below the horizon (the ground hides the rest); the site maps it back by elevation, from the same `below`. */
-async function sky(source, width, { below, brighten }) {
-  // Compressed blocks are 4 pixels square, so the cropped height is a multiple of 4.
-  const full = await sharp(source).resize(width, width / 2).png().toBuffer();
-  const top = await sharp(full).extract({ left: 0, top: 0, width, height: 4 * Math.round((width / 2) * (0.5 + below) / 4) }).png().toBuffer();
-  return ktx2(top, "sky", width, { brighten });
-}
-
-/** A small Radiance HDR for lighting: box-filtered down to `width` × width/2, written uncompressed. */
-function light(source, width) {
-  const loader = new HDRLoader().setDataType(FloatType);
-  const file = readFileSync(source);
-  const { width: w, height: h, data } = loader.parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
-  const height = width / 2;
-  const sx = w / width;
-  const sy = h / height;
-  const out = Buffer.alloc(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const sum = [0, 0, 0];
-      for (let j = 0; j < sy; j++) for (let i = 0; i < sx; i++) {
-        const k = ((y * sy + j) * w + x * sx + i) * 4;
-        for (let c = 0; c < 3; c++) sum[c] += data[k + c];
-      }
-      const rgb = sum.map((v) => v / (sx * sy));
-      const max = Math.max(...rgb);
-      const o = (y * width + x) * 4;
-      if (max < 1e-32) continue;
-      const e = Math.ceil(Math.log2(max));
-      const scale = 256 / 2 ** e;
-      rgb.forEach((v, c) => (out[o + c] = Math.min(255, Math.floor(v * scale))));
-      out[o + 3] = e + 128;
-    }
-  }
-  return Buffer.concat([Buffer.from(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${height} +X ${width}\n`), out]);
 }
 
 await MeshoptEncoder.ready;
@@ -176,8 +135,6 @@ async function build(world, entry, tier) {
   const source = `assets-src/${entry.source}`;
   const width = entry.width[tier];
   if (entry.kind === "model") return model(world, entry, tier);
-  if (entry.kind === "light") return light(source, width);
-  if (entry.kind === "sky") return sky(source, width, entry);
   return ktx2(source, entry.kind, width, entry);
 }
 

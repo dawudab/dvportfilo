@@ -23,6 +23,8 @@ export type World = {
   hoverViews: HoverView[];
   /** The way down: from the clouds to the first landmark. */
   entryPath: Vec3[];
+  /** The way on from the first landmark to the second, where there is one. */
+  crossPath?: Vec3[];
   /** The way up: from the last landmark into the clouds. */
   exitPath: Vec3[];
 };

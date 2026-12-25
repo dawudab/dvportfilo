@@ -23,12 +23,10 @@ import {
 import type { Project } from "@/content/types";
 import { useDispose } from "../dispose";
 import { seeded } from "../random";
-import { noiseVolume } from "../shaders/volume";
 import type { WorldAssets } from "./assets";
-import { WorldAir } from "./atmosphere";
 import { type Placement, pieceHeight, pieces, Scatter } from "./models";
 import { SignalBeam, useLandmark } from "./Landmark";
-import { hazeColor, type Sky, SkyDome, skyGLSL, skyMaterial, skyUniforms } from "./sky";
+import { type Sky, SkyDome, skyGLSL, skyMaterial, skyUniforms, useVolume, WorldAir } from "./sky";
 import type { World } from "./types";
 
 /**
@@ -58,7 +56,7 @@ const SKY: Sky = {
   fogDensity: 0.00057,
   clouds: { scale: 2.1, cover: [0.02, 0.55], shade: new Color(0.035, 0.03, 0.06), lit: new Color(0.46, 0.19, 0.15), amount: 0.8 },
   stars: true,
-  lamp: { position: LANDMARK.clone().add(new Vector3(0, 36, -12)), color: new Color(1.7, 0.17, 0.1) },
+  lamps: [{ position: LANDMARK.clone().add(new Vector3(0, 36, -12)), color: new Color(1.7, 0.17, 0.1) }],
 };
 
 /** The shoreline: land lies at x below this line. One definition, for the scene and its shaders. */
@@ -82,11 +80,6 @@ const groundGLSL = /* glsl */ `
     return lightOn(albedo, n, w) + vec3(1.0, 0.6, 0.28) * exp(-abs(inland - 9.6) * 0.2) * 0.1;
   }
 `;
-
-function useVolume() {
-  const gl = useThree((s) => s.gl);
-  return useMemo(() => noiseVolume(gl), [gl]);
-}
 
 /** The bay: the sky and the sun on moving water, with the city's glow and the landmark's light drawn across it. */
 function Sea() {
@@ -118,9 +111,9 @@ function Sea() {
           float city = texture(uVolume, vec3(across * 1.7, 0.4, 0.2)).a * texture(uVolume, vec3(across * 9.0, 0.1, 0.6)).r;
           col += vec3(1.0, 0.58, 0.26) * smoothstep(0.13, 0.0, bounce.y) * city * city * 4.8 * step(0.0, bounce.z) * fresnel;
           // The landmark's light, a streak on the water.
-          vec3 toLamp = normalize(uLampPos - vWorld);
+          vec3 toLamp = normalize(uLampPos[0] - vWorld);
           vec2 off = normalize(bounce.xz) - normalize(toLamp.xz);
-          col += uLampColor * exp(-dot(off, off) * 900.0) * exp(-pow((bounce.y - toLamp.y) * 4.2, 2.0)) * 0.55;
+          col += uLampColor[0] * exp(-dot(off, off) * 900.0) * exp(-pow((bounce.y - toLamp.y) * 4.2, 2.0)) * 0.55;
           col += uSunColor * pow(max(dot(bounce, uSun), 0.0), 240.0) * 3.0;
           gl_FragColor = vec4(applyHaze(col, vWorld), 1.0);
         }`,
@@ -505,16 +498,14 @@ function RingedTower({ project }: { project: Project }) {
 }
 
 function ClientSystemsSurface({ projects, detail, assets }: { projects: Project[]; detail: number; assets: WorldAssets }) {
-  const { models, environment } = assets;
-  const haze = useMemo(() => hazeColor(SKY), []);
   return (
     <>
       <SkyDome sky={SKY} />
-      <WorldAir haze={haze} density={SKY.fogDensity * 1.2} environment={environment} intensity={1} />
+      <WorldAir sky={SKY} />
       <Sea />
       <Land />
       <FarShore detail={detail} />
-      <City count={Math.round(1800 * detail)} towers={models.towers} />
+      <City count={Math.round(1800 * detail)} towers={assets.models.towers} />
       <StreetLights count={Math.round(4000 * detail)} />
       {projects[0] && <RingedTower project={projects[0]} />}
       {/* Dusk: the deep blue overhead, the low red sun ahead. */}

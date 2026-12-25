@@ -1,14 +1,25 @@
 "use client";
 
-import { useTexture } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AdditiveBlending, Color, DoubleSide, type MeshBasicMaterial, ShaderMaterial, SRGBColorSpace } from "three";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { AdditiveBlending, Color, DoubleSide, ShaderMaterial } from "three";
 import type { Project } from "@/content/types";
 import { useDispose } from "../dispose";
 import { palette } from "../palette";
 import { getShared, requestFly, subscribeShared } from "../state";
+import type { HoverView } from "./types";
+
+type Vec3 = [number, number, number];
+
+/**
+ * The view of a landmark from a hover point, looking at `target`: in the
+ * middle on phones; on desktop to the right of the window text (screen-right
+ * is -x), turned aside by a share of the distance.
+ */
+export function hoverView(at: Vec3, target: Vec3, aside = 0.2): HoverView {
+  return { position: at, lookAt: [target[0] + (target[2] - at[2]) * aside, target[1], target[2]], lookAtCentered: target };
+}
 
 /**
  * A landmark answers the visitor: it lights up while hovered, or while its
@@ -33,30 +44,6 @@ export function useLandmark(project: Project) {
     },
   };
   return { lit: hovered || highlighted, bind };
-}
-
-/**
- * The part every landmark shares: a giant screen showing the project's real
- * capture. Each world builds its own structure around it. Lit, it brightens.
- */
-export function LandmarkScreen({ project, width, lit }: { project: Project; width: number; lit: boolean }) {
-  const texture = useTexture(project.artifact.src);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  const height = (width * project.artifact.height) / project.artifact.width;
-  const material = useRef<MeshBasicMaterial>(null);
-  useFrame((_, delta) => {
-    const c = material.current?.color;
-    if (!c) return;
-    const target = lit ? 1.6 : 1.15;
-    c.setScalar(c.r + (target - c.r) * Math.min(1, delta * 6));
-  });
-  return (
-    <mesh>
-      <planeGeometry args={[width, height]} />
-      <meshBasicMaterial ref={material} map={texture} toneMapped={false} color={[1.15, 1.15, 1.15]} />
-    </mesh>
-  );
 }
 
 /** A beam of mint light rising from a landmark while it is lit: the signal that it can be chosen. */
